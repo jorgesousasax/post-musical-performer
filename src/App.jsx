@@ -235,10 +235,35 @@ function App() {
                   fill="none" stroke="#e1e6e7" strokeWidth="1.5" />
               ))}
               {axes.map((axis, index) => {
-                const [hx, hy] = position(index, 'high', 100);
-                const [lx, ly] = position(index, 'low', 100);
+                // Each half-axis reaches the near edge of its own label card.
+                // Traditional = dashed; expanded = continuous.
+                const lineToCard = (side) => {
+                  const angle = angleFor(index, side);
+                  const cos = Math.cos(angle);
+                  const sin = Math.sin(angle);
+                  const halfWidth = cardWidth / 2;
+                  const halfHeight = cardHeight / 2;
+                  const inset = Math.min(
+                    Math.abs(cos) < 0.000001 ? Infinity : halfWidth / Math.abs(cos),
+                    Math.abs(sin) < 0.000001 ? Infinity : halfHeight / Math.abs(sin)
+                  );
+                  const distance = labelRadius - inset - 2;
+                  return (
+                    <line
+                      key={`${axis.id}-${side}`}
+                      x1={cx} y1={cy}
+                      x2={cx + cos * distance}
+                      y2={cy + sin * distance}
+                      stroke="#b8c2c6"
+                      strokeWidth="1.8"
+                      strokeDasharray={side === 'low' ? '6 6' : undefined}
+                      pointerEvents="none"
+                    />
+                  );
+                };
                 return <g key={`axis-${axis.id}`}>
-                  <line x1={lx} y1={ly} x2={hx} y2={hy} stroke="#b8c2c6" strokeWidth="1.5" />
+                  {lineToCard('low')}
+                  {lineToCard('high')}
                   {showArrows && <>
                     <polygon points={arrowShape(index, 'high')} fill="#78878d" />
                     <polygon points={arrowShape(index, 'low')} fill="#78878d" />

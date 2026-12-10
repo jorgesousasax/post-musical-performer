@@ -401,10 +401,10 @@ function App() {
 
                 const angle = (Math.PI * 2 * index / axes.length) - Math.PI / 2;
 
-                const lowX = cx + Math.cos(angle) * 65;
-                const lowY = cy + Math.sin(angle) * 65;
-                const highX = cx + Math.cos(angle) * 198;
-                const highY = cy + Math.sin(angle) * 198;
+                const lowX = cx + Math.cos(angle) * 45;
+                const lowY = cy + Math.sin(angle) * 45;
+                const highX = cx + Math.cos(angle) * 225;
+                const highY = cy + Math.sin(angle) * 225;
 
                 return (
                   <g key={axis.id}>

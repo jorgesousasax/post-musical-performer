@@ -10,18 +10,67 @@ const initialAxes = [
 ];
 
 const clamp = (number) => Math.max(0, Math.min(100, Number(number) || 0));
+const makeValues = (axes) => Object.fromEntries(axes.map(axis => [axis.id, {
+  lowValue: clamp(axis.lowValue ?? 50), highValue: clamp(axis.highValue ?? 50),
+}]));
+const palette = ['#5689A6', '#C77956', '#77936C', '#9974B4', '#B28C43', '#528D86'];
+const initialProfiles = [{ id: 1, name: 'My perspective', color: palette[0], visible: true, values: makeValues(initialAxes) }];
 
 function App() {
   const [axes, setAxes] = useState(initialAxes);
   const [title, setTitle] = useState('Post-Musical Performer');
-  const [profileName, setProfileName] = useState('My perspective');
+  const [profiles, setProfiles] = useState(initialProfiles);
+  const [activeProfileId, setActiveProfileId] = useState(1);
   const [centerLabel, setCenterLabel] = useState('Subject of analysis');
-  const [color, setColor] = useState('#5689A6');
   const [showArrows, setShowArrows] = useState(false);
   const [message, setMessage] = useState('');
   const fileInputRef = useRef(null);
   const svgRef = useRef(null);
   const dragging = useRef(null);
+  const activeProfile = profiles.find(p => p.id === activeProfileId) ?? profiles[0];
+  const activeColor = activeProfile?.color ?? palette[0];
+  const updateProfile = (id, patch) => {
+    setProfiles(current => current.map(profile => profile.id === id ? { ...profile, ...patch } : profile));
+    setMessage('');
+  };
+  const updateValue = (profileId, axisId, side, value) => {
+    setProfiles(current => current.map(profile => profile.id !== profileId ? profile : {
+      ...profile,
+      values: { ...profile.values, [axisId]: {
+        ...(profile.values[axisId] ?? { lowValue: 50, highValue: 50 }),
+        [side === 'low' ? 'lowValue' : 'highValue']: clamp(value),
+      } },
+    }));
+    setMessage('');
+  };
+  const addProfile = () => {
+    const id = Math.max(0, ...profiles.map(p => p.id)) + 1;
+    setProfiles(current => [...current, {
+      id, name: `Profile ${current.length + 1}`, color: palette[(current.length) % palette.length],
+      visible: true, values: makeValues(axes),
+    }]);
+    setActiveProfileId(id);
+    setMessage('');
+  };
+  const duplicateProfile = (id) => {
+    const source = profiles.find(p => p.id === id);
+    if (!source) return;
+    const newId = Math.max(0, ...profiles.map(p => p.id)) + 1;
+    setProfiles(current => [...current, {
+      ...source, id: newId, name: `${source.name} (copy)`, visible: true,
+      color: palette[current.length % palette.length],
+      values: Object.fromEntries(Object.entries(source.values).map(([key, value]) => [key, { ...value }])),
+    }]);
+    setActiveProfileId(newId);
+    setMessage('');
+  };
+  const removeProfile = (id) => {
+    if (profiles.length <= 1) return;
+    const remaining = profiles.filter(p => p.id !== id);
+    setProfiles(remaining);
+    if (activeProfileId === id) setActiveProfileId(remaining[0].id);
+    setMessage('');
+  };
 
   const cx = 500;
   const cy = 500;
@@ -47,9 +96,10 @@ function App() {
   };
 
   const rays = axes.flatMap((axis, index) => [
-    { axis, index, side: 'high', angle: angleFor(index, 'high'), value: axis.highValue },
-    { axis, index, side: 'low', angle: angleFor(index, 'low'), value: axis.lowValue },
+    { axis, index, side: 'high', angle: angleFor(index, 'high') },
+    { axis, index, side: 'low', angle: angleFor(index, 'low') },
   ]).sort((a, b) => a.angle - b.angle);
+  const valueFor = (profile, ray) => clamp(profile?.values?.[ray.axis.id]?.[ray.side === 'low' ? 'lowValue' : 'highValue'] ?? 50);
 
   const smoothPath = (points) => {
     if (points.length < 3) return '';
@@ -76,7 +126,8 @@ function App() {
 
   const startDragging = (event, id, side) => {
     event.preventDefault();
-    dragging.current = { id, side };
+    if (!activeProfile?.visible) return;
+    dragging.current = { id, side, profileId: activeProfile.id };
     try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* optional */ }
   };
 
@@ -89,13 +140,13 @@ function App() {
     pointer.x = event.clientX;
     pointer.y = event.clientY;
     const local = pointer.matrixTransform(matrix.inverse());
-    const { id, side } = dragging.current;
+    const { id, side, profileId } = dragging.current;
     const index = axes.findIndex(axis => axis.id === id);
     if (index < 0) return;
     const angle = angleFor(index, side);
     const projectedDistance = (local.x - cx) * Math.cos(angle) + (local.y - cy) * Math.sin(angle);
     const value = clamp(Math.round(projectedDistance / radius * 100));
-    updateAxis(id, side === 'low' ? 'lowValue' : 'highValue', value);
+    updateValue(profileId, id, side, value);
   };
 
   const stopDragging = () => { dragging.current = null; };
@@ -106,25 +157,33 @@ function App() {
       id, name: `New axis ${current.length + 1}`, low: 'TRADITIONAL POLE',
       high: 'EXPANDED POLE', lowValue: 50, highValue: 50,
     }]);
+    setProfiles(current => current.map(profile => ({
+      ...profile, values: { ...profile.values, [id]: { lowValue: 50, highValue: 50 } },
+    })));
     setMessage('');
   };
 
   const removeAxis = (id) => {
     if (axes.length <= 3) return;
     setAxes(current => current.filter(axis => axis.id !== id));
+    setProfiles(current => current.map(profile => {
+      const values = { ...profile.values };
+      delete values[id];
+      return { ...profile, values };
+    }));
     setMessage('');
   };
 
   const saveDiagram = () => {
     const diagram = {
-      format: 'Post-Musical Performer Diagram', version: 5,
-      title, profileName, centerLabel, color, showArrows, axes,
+      format: 'Post-Musical Performer Diagram', version: 6,
+      title, centerLabel, showArrows, axes, profiles, activeProfileId,
     };
     const blob = new Blob([JSON.stringify(diagram, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${(profileName || 'my-diagram').trim().replace(/[^a-z0-9-_]/gi, '-')}.json`;
+    link.download = `${(title || 'my-diagram').trim().replace(/[^a-z0-9-_]/gi, '-')}.json`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -140,17 +199,42 @@ function App() {
       if (!Array.isArray(diagram.axes) || diagram.axes.length < 3 || !diagram.axes.every(axis =>
         typeof axis.name === 'string' && typeof axis.low === 'string' &&
         typeof axis.high === 'string')) throw new Error('Invalid diagram');
-      setAxes(diagram.axes.map((axis, index) => ({
+      const importedAxes = diagram.axes.map((axis, index) => ({
         id: axis.id ?? index + 1,
         name: axis.name, low: axis.low, high: axis.high,
-        // Older files had one value per axis. Preserve it as the expanded-pole value.
         lowValue: clamp(axis.lowValue ?? 50),
         highValue: clamp(axis.highValue ?? axis.value ?? 50),
-      })));
+      }));
+      let importedProfiles;
+      if (Array.isArray(diagram.profiles) && diagram.profiles.length > 0) {
+        importedProfiles = diagram.profiles.map((profile, index) => ({
+          id: index + 1,
+          name: typeof profile.name === 'string' ? profile.name : `Profile ${index + 1}`,
+          color: /^#[0-9a-f]{6}$/i.test(profile.color) ? profile.color : palette[index % palette.length],
+          visible: profile.visible !== false,
+          values: Object.fromEntries(importedAxes.map(axis => {
+            const saved = profile.values?.[axis.id] ?? profile.values?.[String(axis.id)] ?? {};
+            return [axis.id, {
+              lowValue: clamp(saved.lowValue ?? axis.lowValue),
+              highValue: clamp(saved.highValue ?? axis.highValue),
+            }];
+          })),
+        }));
+      } else {
+        // Compatibility with older, single-profile JSON diagrams.
+        importedProfiles = [{
+          id: 1,
+          name: typeof diagram.profileName === 'string' ? diagram.profileName : 'My perspective',
+          color: /^#[0-9a-f]{6}$/i.test(diagram.color) ? diagram.color : palette[0],
+          visible: true,
+          values: makeValues(importedAxes),
+        }];
+      }
+      setAxes(importedAxes);
+      setProfiles(importedProfiles);
+      setActiveProfileId(importedProfiles[0].id);
       setTitle(typeof diagram.title === 'string' ? diagram.title : 'Post-Musical Performer');
-      setProfileName(typeof diagram.profileName === 'string' ? diagram.profileName : 'My perspective');
       setCenterLabel(typeof diagram.centerLabel === 'string' ? diagram.centerLabel : 'Subject of analysis');
-      setColor(/^#[0-9a-f]{6}$/i.test(diagram.color) ? diagram.color : '#5689A6');
       setShowArrows(diagram.showArrows === true);
       setMessage('Diagram opened successfully.');
     } catch {
@@ -221,8 +305,6 @@ function App() {
           <section style={panelStyle}>
             <label style={labelStyle}>Diagram title</label>
             <input value={title} onChange={e => setTitle(e.target.value)} aria-label="Diagram title" style={{ ...fieldStyle, fontSize: 19, fontWeight: 600 }} />
-            <label style={labelStyle}>Profile / Perspective</label>
-            <input value={profileName} onChange={e => setProfileName(e.target.value)} aria-label="Profile or perspective" style={fieldStyle} />
             <label style={labelStyle}>Subject of analysis (centre of diagram)</label>
             <input value={centerLabel} onChange={e => setCenterLabel(e.target.value)} aria-label="Subject of analysis" style={fieldStyle} />
             <svg ref={svgRef} viewBox="0 0 1000 1000" width="100%"
@@ -270,28 +352,56 @@ function App() {
                   </>}
                 </g>;
               })}
-              <path d={smoothPath(rays.map(ray => position(ray.index, ray.side, ray.value)))}
-                fill={color} fillOpacity="0.36" stroke={color} strokeWidth="4"
-                strokeLinejoin="round" pointerEvents="none" />
-              {rays.map(ray => {
-                const [x, y] = position(ray.index, ray.side, ray.value);
+              {profiles.filter(profile => profile.visible).map(profile => (
+                <path key={`profile-shape-${profile.id}`}
+                  d={smoothPath(rays.map(ray => position(ray.index, ray.side, valueFor(profile, ray))))}
+                  fill={profile.color} fillOpacity="0.22" stroke={profile.color} strokeWidth={profile.id === activeProfileId ? 4 : 3}
+                  strokeLinejoin="round" pointerEvents="none" />
+              ))}
+              {activeProfile?.visible && rays.map(ray => {
+                const [x, y] = position(ray.index, ray.side, valueFor(activeProfile, ray));
                 return <circle key={`point-${ray.axis.id}-${ray.side}`}
-                  cx={x} cy={y} r="9" fill={color} stroke="white" strokeWidth="3"
+                  cx={x} cy={y} r="9" fill={activeColor} stroke="white" strokeWidth="3"
                   style={{ cursor: 'grab', touchAction: 'none' }}
                   onPointerDown={event => startDragging(event, ray.axis.id, ray.side)}
-                  aria-label={`Move ${ray.axis.name}: ${ray.side === 'low' ? ray.axis.low : ray.axis.high}`} />;
+                  aria-label={`Move ${activeProfile.name}: ${ray.axis.name}: ${ray.side === 'low' ? ray.axis.low : ray.axis.high}`} />;
               })}
               <circle cx={cx} cy={cy} r="5" fill="#34444d" pointerEvents="none" />
               <text x={cx} y={cy + 27} textAnchor="middle" fontSize="15" fill="#52616a" pointerEvents="none">{centerLabel}</text>
               {rays.map(renderCard)}
             </svg>
-            <div style={{ textAlign: 'center', color: '#64737b', fontSize: 13, marginTop: 4 }}>{profileName}</div>
-            <p style={{ textAlign: 'center', color: '#899398', fontSize: 12 }}>Drag each of the 12 points independently. Both poles of an axis can be strong at the same time.</p>
+            <div style={{ textAlign: 'center', color: '#64737b', fontSize: 13, marginTop: 4 }}>
+              Editing: {activeProfile?.name}{!activeProfile?.visible ? ' (hidden)' : ''}
+            </div>
+            <p style={{ textAlign: 'center', color: '#899398', fontSize: 12 }}>Select a visible profile to drag its 12 points independently. Hidden profiles keep their values.</p>
           </section>
           <section style={panelStyle}>
-            <h2 style={{ fontSize: 19, marginTop: 0 }}>Diagram settings</h2>
-            <label style={labelStyle}>Profile colour</label>
-            <input type="color" value={color} onChange={e => setColor(e.target.value)} style={{ width: 55, height: 35 }} />
+            <h2 style={{ fontSize: 19, marginTop: 0 }}>Profiles / Layers</h2>
+            <p style={{ fontSize: 12, color: '#64737b' }}>Select a profile to edit its points and sliders. Untick to hide it without deleting its data.</p>
+            {profiles.map(profile => (
+              <div key={profile.id} style={{ border: profile.id === activeProfileId ? '2px solid #8da7b4' : '1px solid #e1e6e7', borderRadius: 9, padding: 10, marginBottom: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <input type="radio" name="active-profile" checked={profile.id === activeProfileId}
+                    onChange={() => { setActiveProfileId(profile.id); dragging.current = null; }}
+                    aria-label={`Edit ${profile.name}`} />
+                  <input type="checkbox" checked={profile.visible}
+                    onChange={event => updateProfile(profile.id, { visible: event.target.checked })}
+                    aria-label={`Show ${profile.name}`} title="Show / hide" />
+                  <input type="color" value={profile.color}
+                    onChange={event => updateProfile(profile.id, { color: event.target.value })}
+                    aria-label={`Colour for ${profile.name}`} style={{ width: 35, height: 30 }} />
+                  <input value={profile.name} onChange={event => updateProfile(profile.id, { name: event.target.value })}
+                    aria-label={`Name for profile ${profile.id}`} style={{ ...fieldStyle, flex: '1 1 150px', width: 'auto' }} />
+                </div>
+                <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                  <button type="button" onClick={() => duplicateProfile(profile.id)} style={smallButton}>Duplicate</button>
+                  <button type="button" onClick={() => removeProfile(profile.id)} disabled={profiles.length <= 1}
+                    style={{ ...smallButton, color: '#a14c4c', opacity: profiles.length <= 1 ? 0.4 : 1 }}>Remove</button>
+                </div>
+              </div>
+            ))}
+            <button type="button" onClick={addProfile} style={{ ...actionButton, width: '100%', marginBottom: 18 }}>+ Add profile</button>
+            <h2 style={{ fontSize: 19 }}>Diagram settings</h2>
             <label style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 13, margin: '16px 0', color: '#52616a' }}>
               <input type="checkbox" checked={showArrows} onChange={e => setShowArrows(e.target.checked)} />
               Show arrows at axis ends
@@ -309,18 +419,18 @@ function App() {
                 <div>
                   <label style={labelStyle}>Traditional pole</label>
                   <textarea rows={2} value={axis.low} onChange={e => updateAxis(axis.id, 'low', e.target.value)} style={{ ...fieldStyle, resize: 'vertical' }} />
-                  <div style={valueStyle}><span>Intensity</span><strong>{axis.lowValue}/100</strong></div>
-                  <input type="range" min="0" max="100" value={axis.lowValue}
-                    onChange={e => updateAxis(axis.id, 'lowValue', Number(e.target.value))}
-                    aria-label={`${axis.name} traditional pole intensity`} style={{ width: '100%', accentColor: color }} />
+                  <div style={valueStyle}><span>Intensity</span><strong>{activeProfile?.values?.[axis.id]?.lowValue ?? 50}/100</strong></div>
+                  <input type="range" min="0" max="100" value={activeProfile?.values?.[axis.id]?.lowValue ?? 50}
+                    onChange={e => updateValue(activeProfile.id, axis.id, 'low', Number(e.target.value))}
+                    aria-label={`${axis.name} traditional pole intensity`} style={{ width: '100%', accentColor: activeColor }} />
                 </div>
                 <div>
                   <label style={labelStyle}>Expanded pole</label>
                   <textarea rows={2} value={axis.high} onChange={e => updateAxis(axis.id, 'high', e.target.value)} style={{ ...fieldStyle, resize: 'vertical' }} />
-                  <div style={valueStyle}><span>Intensity</span><strong>{axis.highValue}/100</strong></div>
-                  <input type="range" min="0" max="100" value={axis.highValue}
-                    onChange={e => updateAxis(axis.id, 'highValue', Number(e.target.value))}
-                    aria-label={`${axis.name} expanded pole intensity`} style={{ width: '100%', accentColor: color }} />
+                  <div style={valueStyle}><span>Intensity</span><strong>{activeProfile?.values?.[axis.id]?.highValue ?? 50}/100</strong></div>
+                  <input type="range" min="0" max="100" value={activeProfile?.values?.[axis.id]?.highValue ?? 50}
+                    onChange={e => updateValue(activeProfile.id, axis.id, 'high', Number(e.target.value))}
+                    aria-label={`${axis.name} expanded pole intensity`} style={{ width: '100%', accentColor: activeColor }} />
                 </div>
               </div>
             </div>)}
@@ -340,5 +450,6 @@ const actionButton = { padding: '11px 17px', border: '1px solid #aebdc3', backgr
 const labelStyle = { display: 'block', fontSize: 12, fontWeight: 600, color: '#65747b', marginTop: 13, marginBottom: 6 };
 const fieldStyle = { width: '100%', boxSizing: 'border-box', padding: 9, border: '1px solid #dce2e4', borderRadius: 6, fontSize: 12, color: '#35434a', fontFamily: 'Arial, sans-serif' };
 const valueStyle = { display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#65747b', marginTop: 10 };
+const smallButton = { border: '1px solid #d5dcde', background: '#fff', borderRadius: 6, padding: '6px 10px', cursor: 'pointer', fontSize: 12 };
 
 export default App;

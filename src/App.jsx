@@ -24,6 +24,10 @@ function App() {
   const [centerLabel, setCenterLabel] = useState('Subject of analysis');
   const [showArrows, setShowArrows] = useState(false);
   const [message, setMessage] = useState('');
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportFormat, setExportFormat] = useState('png');
+  const [exportProfileIds, setExportProfileIds] = useState([]);
+  const [exportBusy, setExportBusy] = useState(false);
   const fileInputRef = useRef(null);
   const svgRef = useRef(null);
   const dragging = useRef(null);
@@ -174,6 +178,180 @@ function App() {
     setMessage('');
   };
 
+  const openExport = () => {
+    setExportProfileIds(profiles.filter(profile => profile.visible).map(profile => profile.id));
+    setExportFormat('png');
+    setExportOpen(true);
+    setMessage('');
+  };
+
+  const exportFilename = () => (title || 'diagram').trim().replace(/[^a-z0-9-_]/gi, '-') || 'diagram';
+
+  const downloadBlob = (blob, extension) => {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${exportFilename()}.${extension}`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 3000);
+  };
+
+  // Use native SVG labels instead of foreignObject so SVG, PNG and PDF exports
+  // are portable across browsers and independent of HTML rendering support.
+  const exportSvgString = (selectedIds) => {
+    if (!svgRef.current) throw new Error('Diagram unavailable');
+    const ns = 'http://www.w3.org/2000/svg';
+    const clone = svgRef.current.cloneNode(true);
+    clone.setAttribute('xmlns', ns);
+    clone.setAttribute('width', '1000');
+    clone.setAttribute('height', '1000');
+    clone.removeAttribute('style');
+    const background = document.createElementNS(ns, 'rect');
+    background.setAttribute('width', '1000');
+    background.setAttribute('height', '1000');
+    background.setAttribute('fill', '#ffffff');
+    clone.insertBefore(background, clone.firstChild);
+    // Remove the screen-only profile shapes and drag handles, then draw only
+    // the profiles selected in the export dialog.
+    clone.querySelectorAll('[data-profile-shape], [data-drag-handle]').forEach(node => node.remove());
+    const insertionPoint = clone.querySelector('[data-diagram-centre]');
+    for (const profile of profiles.filter(p => selectedIds.includes(p.id))) {
+      const shape = document.createElementNS(ns, 'path');
+      shape.setAttribute('d', smoothPath(rays.map(ray => position(ray.index, ray.side, valueFor(profile, ray)))));
+      shape.setAttribute('fill', profile.color);
+      shape.setAttribute('fill-opacity', '0.22');
+      shape.setAttribute('stroke', profile.color);
+      shape.setAttribute('stroke-width', '4');
+      shape.setAttribute('stroke-linejoin', 'round');
+      clone.insertBefore(shape, insertionPoint);
+    }
+    const wrap = (value, maxChars, maxLines) => {
+      const words = String(value).trim().split(/\s+/);
+      const lines = [];
+      let line = '';
+      for (const word of words) {
+        if ((line + ' ' + word).trim().length > maxChars && line) {
+          lines.push(line);
+          line = word;
+        } else line = (line + ' ' + word).trim();
+      }
+      if (line) lines.push(line);
+      if (lines.length > maxLines) {
+        const kept = lines.slice(0, maxLines);
+        kept[maxLines - 1] = lines.slice(maxLines - 1).join(' ');
+        lines.splice(0, lines.length, ...kept);
+      }
+      return lines.map(line => line.length > maxChars + 5 ? line.slice(0, maxChars + 2) + '…' : line);
+    };
+    clone.querySelectorAll('foreignObject').forEach((foreign, index) => {
+      const ray = rays[index];
+      if (!ray) { foreign.remove(); return; }
+      const x = Number(foreign.getAttribute('x'));
+      const y = Number(foreign.getAttribute('y'));
+      const group = document.createElementNS(ns, 'g');
+      const rect = document.createElementNS(ns, 'rect');
+      for (const [key, val] of Object.entries({ x, y, width: cardWidth, height: cardHeight, rx: 9, fill: '#fbfbfa', stroke: '#d5dcde' })) rect.setAttribute(key, String(val));
+      group.appendChild(rect);
+      const textLine = (text, yy, size, color, weight) => {
+        const element = document.createElementNS(ns, 'text');
+        element.setAttribute('x', String(x + cardWidth / 2));
+        element.setAttribute('y', String(yy));
+        element.setAttribute('text-anchor', 'middle');
+        element.setAttribute('font-family', 'Arial, sans-serif');
+        element.setAttribute('font-size', String(size));
+        element.setAttribute('font-weight', String(weight));
+        element.setAttribute('fill', color);
+        element.textContent = text;
+        group.appendChild(element);
+      };
+      const names = wrap(ray.axis.name.toUpperCase(), 25, 2);
+      const pole = wrap(ray.side === 'low' ? ray.axis.low : ray.axis.high, 25, 3);
+      const totalHeight = names.length * 11 + 4 + pole.length * 12;
+      let yy = y + (cardHeight - totalHeight) / 2 + 9;
+      names.forEach(line => { textLine(line, yy, 9.5, '#637179', 700); yy += 11; });
+      yy += 4;
+      pole.forEach(line => { textLine(line, yy, 10.5, '#27343b', 600); yy += 12; });
+      foreign.replaceWith(group);
+    });
+    return new XMLSerializer().serializeToString(clone);
+  };
+
+  const svgToCanvas = (svgText) => new Promise((resolve, reject) => {
+    const image = new Image();
+    const url = URL.createObjectURL(new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' }));
+    image.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 2000;
+        canvas.height = 2000;
+        const context = canvas.getContext('2d');
+        context.fillStyle = '#ffffff';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        resolve(canvas);
+      } catch (error) { reject(error); }
+      finally { URL.revokeObjectURL(url); }
+    };
+    image.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Could not render diagram')); };
+    image.src = url;
+  });
+
+  // Minimal standards-compliant single-page PDF containing a high-resolution JPEG.
+  // No external libraries or network connection are required.
+  const canvasToPdf = (canvas) => {
+    const base64 = canvas.toDataURL('image/jpeg', 0.94).split(',')[1];
+    const binary = atob(base64);
+    const jpeg = Uint8Array.from(binary, char => char.charCodeAt(0));
+    const encoder = new TextEncoder();
+    const pieces = [];
+    let offset = 0;
+    const offsets = [0];
+    const push = bytes => { pieces.push(bytes); offset += bytes.length; };
+    const txt = value => push(encoder.encode(value));
+    const obj = (id, body) => { offsets[id] = offset; txt(`${id} 0 obj\n${body}\nendobj\n`); };
+    txt('%PDF-1.4\n');
+    obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    obj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+    obj(3, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 595] /Resources << /XObject << /Im1 4 0 R >> >> /Contents 5 0 R >>');
+    offsets[4] = offset;
+    txt(`4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${canvas.width} /Height ${canvas.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`);
+    push(jpeg);
+    txt('\nendstream\nendobj\n');
+    const content = 'q\n595 0 0 595 0 0 cm\n/Im1 Do\nQ\n';
+    obj(5, `<< /Length ${encoder.encode(content).length} >>\nstream\n${content}endstream`);
+    const xref = offset;
+    txt('xref\n0 6\n0000000000 65535 f \n');
+    for (let id = 1; id <= 5; id++) txt(`${String(offsets[id]).padStart(10, '0')} 00000 n \n`);
+    txt(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+    return new Blob(pieces, { type: 'application/pdf' });
+  };
+
+  const exportDiagram = async () => {
+    if (!exportProfileIds.length || exportBusy) return;
+    setExportBusy(true);
+    try {
+      const svg = exportSvgString(exportProfileIds);
+      if (exportFormat === 'svg') {
+        downloadBlob(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), 'svg');
+      } else {
+        const canvas = await svgToCanvas(svg);
+        if (exportFormat === 'png') {
+          const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+          if (!blob) throw new Error('Could not create PNG');
+          downloadBlob(blob, 'png');
+        } else {
+          downloadBlob(canvasToPdf(canvas), 'pdf');
+        }
+      }
+      setExportOpen(false);
+      setMessage(`Diagram exported as ${exportFormat.toUpperCase()}.`);
+    } catch (error) {
+      setMessage(`Export failed: ${error.message}`);
+    } finally { setExportBusy(false); }
+  };
+
   const saveDiagram = () => {
     const diagram = {
       format: 'Post-Musical Performer Diagram', version: 6,
@@ -297,9 +475,37 @@ function App() {
         </header>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 20 }}>
           <button onClick={saveDiagram} style={actionButton}>↓ Save diagram</button>
+          <button onClick={openExport} style={actionButton}>↓ Export diagram (PNG / SVG / PDF)</button>
           <button onClick={() => fileInputRef.current?.click()} style={actionButton}>↑ Open diagram</button>
           <input ref={fileInputRef} type="file" accept=".json,application/json" onChange={openDiagram} style={{ display: 'none' }} />
         </div>
+        {exportOpen && <div role="dialog" aria-modal="true" aria-label="Export diagram" style={{ position: 'fixed', inset: 0, background: '#0008', zIndex: 100, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: 18 }}>
+          <div style={{ ...panelStyle, width: '100%', maxWidth: 450, maxHeight: '85vh', overflowY: 'auto' }}>
+            <h2 style={{ marginTop: 0, fontSize: 21 }}>Export diagram</h2>
+            <label style={labelStyle}>File format</label>
+            <select value={exportFormat} onChange={event => setExportFormat(event.target.value)} style={fieldStyle}>
+              <option value="png">PNG — high-resolution image</option>
+              <option value="svg">SVG — editable vector image</option>
+              <option value="pdf">PDF — print-ready document</option>
+            </select>
+            <h3 style={{ fontSize: 15, marginBottom: 8 }}>Profiles to include</h3>
+            <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+              <button type="button" style={smallButton} onClick={() => setExportProfileIds(profiles.filter(p => p.visible).map(p => p.id))}>All visible</button>
+              <button type="button" style={smallButton} onClick={() => setExportProfileIds(profiles.map(p => p.id))}>All profiles</button>
+              <button type="button" style={smallButton} onClick={() => setExportProfileIds([])}>None</button>
+            </div>
+            {profiles.map(profile => <label key={profile.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', fontSize: 14 }}>
+              <input type="checkbox" checked={exportProfileIds.includes(profile.id)} onChange={event => setExportProfileIds(current => event.target.checked ? [...current, profile.id] : current.filter(id => id !== profile.id))} />
+              <span style={{ display: 'inline-block', width: 14, height: 14, borderRadius: 3, background: profile.color }} />
+              {profile.name}{!profile.visible ? ' (hidden in editor)' : ''}
+            </label>)}
+            <p style={{ fontSize: 12, color: '#64737b' }}>Only selected profiles appear in the exported file. Your saved data and visibility settings will not change.</p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 18 }}>
+              <button type="button" disabled={exportBusy} style={actionButton} onClick={() => setExportOpen(false)}>Cancel</button>
+              <button type="button" disabled={!exportProfileIds.length || exportBusy} style={{ ...actionButton, background: '#354f60', color: '#fff', opacity: !exportProfileIds.length ? 0.5 : 1 }} onClick={exportDiagram}>{exportBusy ? 'Exporting…' : 'Download'}</button>
+            </div>
+          </div>
+        </div>}
         {message && <p role="status" style={{ color: '#526b58', fontSize: 13 }}>{message}</p>}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 520px), 1fr))', gap: 24, alignItems: 'start' }}>
           <section style={panelStyle}>
@@ -353,20 +559,20 @@ function App() {
                 </g>;
               })}
               {profiles.filter(profile => profile.visible).map(profile => (
-                <path key={`profile-shape-${profile.id}`}
+                <path data-profile-shape="true" key={`profile-shape-${profile.id}`}
                   d={smoothPath(rays.map(ray => position(ray.index, ray.side, valueFor(profile, ray))))}
                   fill={profile.color} fillOpacity="0.22" stroke={profile.color} strokeWidth={profile.id === activeProfileId ? 4 : 3}
                   strokeLinejoin="round" pointerEvents="none" />
               ))}
               {activeProfile?.visible && rays.map(ray => {
                 const [x, y] = position(ray.index, ray.side, valueFor(activeProfile, ray));
-                return <circle key={`point-${ray.axis.id}-${ray.side}`}
+                return <circle data-drag-handle="true" key={`point-${ray.axis.id}-${ray.side}`}
                   cx={x} cy={y} r="9" fill={activeColor} stroke="white" strokeWidth="3"
                   style={{ cursor: 'grab', touchAction: 'none' }}
                   onPointerDown={event => startDragging(event, ray.axis.id, ray.side)}
                   aria-label={`Move ${activeProfile.name}: ${ray.axis.name}: ${ray.side === 'low' ? ray.axis.low : ray.axis.high}`} />;
               })}
-              <circle cx={cx} cy={cy} r="5" fill="#34444d" pointerEvents="none" />
+              <circle data-diagram-centre="true" cx={cx} cy={cy} r="5" fill="#34444d" pointerEvents="none" />
               <text x={cx} y={cy + 27} textAnchor="middle" fontSize="15" fill="#52616a" pointerEvents="none">{centerLabel}</text>
               {rays.map(renderCard)}
             </svg>

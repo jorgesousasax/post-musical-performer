@@ -1,11 +1,11 @@
 import React, { useRef, useState } from 'react';
 
 const initialAxes = [
-  { id: 1, name: 'Mediality', low: 'PURE ACOUSTIC SOUND', high: 'MULTIMEDIA & TRANSDISCIPLINARITY', lowValue: 35, highValue: 75 },
   { id: 2, name: 'Agency', low: 'SCORE REPRODUCTION', high: 'CO-CREATIVITY & SHARED AGENCY', lowValue: 35, highValue: 65 },
-  { id: 3, name: 'Performer’s role', low: 'SCORE-CENTRIC INTERPRETER', high: 'SOURCE OF SONIC & VISUAL MATERIALS', lowValue: 40, highValue: 55 },
-  { id: 4, name: 'Temporal involvement', low: 'INVOLVEMENT IN PERFORMANCE ONLY', high: 'INVOLVEMENT IN CREATION PROCESS & POST-ANALYSIS', lowValue: 45, highValue: 70 },
   { id: 5, name: 'Ontology of the work', low: 'FIXED WORK', high: 'OPEN & MUTABLE WORK', lowValue: 30, highValue: 80 },
+  { id: 4, name: 'Temporal involvement', low: 'INVOLVEMENT IN PERFORMANCE ONLY', high: 'INVOLVEMENT IN CREATION PROCESS & POST-ANALYSIS', lowValue: 45, highValue: 70 },
+  { id: 1, name: 'Mediality', low: 'PURE ACOUSTIC SOUND', high: 'TRANSDISCIPLINARITY & MULTIMEDIA', lowValue: 35, highValue: 75 },
+  { id: 3, name: 'Performer’s role', low: 'SCORE-CENTRIC INTERPRETER', high: 'SOURCE OF SONIC & VISUAL MATERIALS', lowValue: 40, highValue: 55 },
   { id: 6, name: 'Hybridisation', low: 'IDIOMATIC TECHNIQUES', high: 'HYBRID DIGITAL-PHYSICAL TECHNIQUES', lowValue: 40, highValue: 60 },
 ];
 
@@ -31,8 +31,14 @@ function App() {
   const cardHeight = 68;
 
   // Each of the six axes is a complete line, with two independently adjustable poles.
-  const angleFor = (index, side) =>
-    -Math.PI / 2 + Math.PI * index / axes.length + (side === 'low' ? Math.PI : 0);
+  // Default order across the upper semicircle: Agency (left), Ontology,
+  // Temporal involvement, Mediality (top), Performer’s role, Hybridisation.
+  // Agency is reversed so SCORE REPRODUCTION is at the left endpoint.
+  const angleFor = (index, side) => {
+    const upperAngle = -Math.PI + Math.PI * index / axes.length;
+    const highAngle = index === 0 ? 0 : upperAngle;
+    return highAngle + (side === 'low' ? Math.PI : 0);
+  };
 
   const position = (index, side, value) => {
     const angle = angleFor(index, side);

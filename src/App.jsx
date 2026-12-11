@@ -820,13 +820,8 @@ function App() {
                     aria-label={`Colour for ${profile.name}`} style={{ width: 35, height: 30 }} />
                   <input value={profile.name} onChange={event => updateProfile(profile.id, { name: event.target.value })}
                     aria-label={`Name for profile ${profile.id}`} style={{ ...fieldStyle, flex: '1 1 150px', width: 'auto' }} />
+                  {profile.locked && <span role="img" aria-label="Profile locked" title="Profile locked" style={{ fontSize: 13, color: '#7a878d' }}>🔒</span>}
                 </div>
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginTop: 8, marginRight: 15, fontSize: 12, color: '#66757b', cursor: 'pointer' }} title="Prevent accidental changes to this profile's values">
-                  <input type="checkbox" checked={profile.locked === true}
-                    onChange={event => { if (event.target.checked) dragging.current = null; updateProfile(profile.id, { locked: event.target.checked }); }}
-                    aria-label={`Lock values for ${profile.name}`} style={{ width: 13, height: 13, margin: 0 }} />
-                  Lock{profile.locked ? ' · on' : ' · optional'}
-                </label>
                 <details style={{ marginTop: 5 }}>
                   <summary style={{ cursor: 'pointer', color: '#66757b', fontSize: 12, fontWeight: 500, padding: '3px 0', userSelect: 'none' }}>
                     Notes{profile.notes?.trim() ? ' · added' : ' · optional'}
@@ -837,6 +832,15 @@ function App() {
                     onChange={event => updateProfile(profile.id, { notes: event.target.value })}
                     placeholder="Describe your perspective, artistic context, or reasons for choosing these values…"
                     style={{ ...fieldStyle, marginTop: 7, fontSize: 12, lineHeight: 1.45, resize: 'vertical' }} />
+                </details>
+                <details style={{ marginTop: 3 }}>
+                  <summary style={{ cursor: 'pointer', color: '#8a969b', fontSize: 11, padding: '3px 0', userSelect: 'none' }}>More options</summary>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, margin: '5px 0 2px', fontSize: 12, color: '#66757b', cursor: 'pointer' }} title="Prevent accidental changes to this profile's values">
+                    <input type="checkbox" checked={profile.locked === true}
+                      onChange={event => { if (event.target.checked) dragging.current = null; updateProfile(profile.id, { locked: event.target.checked }); }}
+                      aria-label={`Lock values for ${profile.name}`} style={{ width: 13, height: 13, margin: 0 }} />
+                    Lock profile
+                  </label>
                 </details>
                 <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
                   <button type="button" onClick={() => duplicateProfile(profile.id)} style={smallButton}>Duplicate</button>

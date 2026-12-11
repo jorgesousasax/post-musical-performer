@@ -646,9 +646,22 @@ function App() {
     <main style={{ minHeight: '100vh', background: '#f4f3ef', color: '#252b30', fontFamily: 'Arial, sans-serif', padding: '30px 20px' }}>
       <div style={{ maxWidth: presentationMode ? 1250 : 1400, margin: 'auto' }}>
         {!presentationMode && <header style={{ marginBottom: 25 }}>
-          <div style={{ fontSize: 12, letterSpacing: 3, color: '#75828a' }}>PERFORMANCE RESEARCH TOOL</div>
-          <h1 style={{ fontSize: 30, margin: '9px 0' }}>Diagram Builder</h1>
-          <p style={{ color: '#6d777d', margin: 0 }}>Create, configure and explore performative diagrams.</p>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 18 }}>
+            <div>
+              <div style={{ fontSize: 12, letterSpacing: 3, color: '#75828a' }}>PERFORMANCE RESEARCH TOOL</div>
+              <h1 style={{ fontSize: 30, margin: '9px 0' }}>Diagram Builder</h1>
+              <p style={{ color: '#6d777d', margin: 0 }}>Create, configure and explore performative diagrams.</p>
+            </div>
+            <button type="button" onClick={() => { setComparisonOpen(false); setPresentationMode(true); }}
+              title="Show diagram in presentation mode" aria-label="Presentation mode"
+              style={{ ...actionButton, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, background: '#eaf1f5', borderColor: '#8faab9', color: '#34586b', boxShadow: '0 1px 3px rgba(52, 88, 107, 0.10)', flexShrink: 0 }}>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+                <rect x="3" y="3" width="18" height="13" rx="2" />
+                <path d="M8 21h8M12 16v5M9 8l3 3 3-3" />
+              </svg>
+              Presentation mode
+            </button>
+          </div>
           <details style={{ marginTop: 13, maxWidth: 850, fontSize: 13, color: '#52616a' }}>
             <summary style={{ cursor: 'pointer', display: 'inline-block', padding: '5px 0', color: '#526b7a', fontSize: 12, textDecoration: 'underline', textUnderlineOffset: 3 }}>
               About / How to use
@@ -658,7 +671,7 @@ function App() {
               <p style={{ margin: '0 0 9px' }}><strong>Build your diagram.</strong> Drag the points on the diagram or use the sliders to set the two poles of each axis independently. You can rename axes and poles to suit your research or practice.</p>
               <p style={{ margin: '0 0 9px' }}><strong>Work with profiles.</strong> Create multiple profiles to represent different perspectives, show or hide them, and compare their values. Add optional Notes to explain the context behind a profile.</p>
               <p style={{ margin: '0 0 9px' }}><strong>Save and share.</strong> Save a JSON file to preserve editable data, or export PNG, SVG, PDF or CSV. PDF can optionally include profile notes.</p>
-              <p style={{ margin: 0, color: '#667780' }}><strong>Methodological note.</strong> Values from 0 to 100 express positions assigned by the user on each pole. They are not objective measures of artistic quality or conceptual distance. Interpret each value in its specific context.</p>
+              <p style={{ margin: 0, color: '#667780' }}><strong>Methodological note.</strong> Values from 0 to 100 represent positions assigned by the user to each pole. They do not constitute objective assessments of artistic quality or numerical measures of conceptual distance. Rather, they reflect subjective interpretations situated within a specific artistic context.</p>
             </div>
           </details>
         </header>}
@@ -673,15 +686,6 @@ function App() {
           <button onClick={openExport} style={actionButton}>↓ Export diagram (PNG / SVG / PDF / CSV)</button>
           <button onClick={() => fileInputRef.current?.click()} style={actionButton}>↑ Open diagram</button>
           <input ref={fileInputRef} type="file" accept=".json,application/json" onChange={openDiagram} style={{ display: 'none' }} />
-          <button type="button" onClick={() => { setComparisonOpen(false); setPresentationMode(true); }}
-            title="Show diagram in presentation mode" aria-label="Presentation mode"
-            style={{ ...actionButton, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, background: '#eaf1f5', borderColor: '#8faab9', color: '#34586b', boxShadow: '0 1px 3px rgba(52, 88, 107, 0.10)' }}>
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
-              <rect x="3" y="3" width="18" height="13" rx="2" />
-              <path d="M8 21h8M12 16v5M9 8l3 3 3-3" />
-            </svg>
-            Presentation mode
-          </button>
           </>}
         </div>
         {exportOpen && <div role="dialog" aria-modal="true" aria-label="Export diagram" style={{ position: 'fixed', inset: 0, background: '#0008', zIndex: 100, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: 18 }}>

@@ -28,6 +28,9 @@ function App() {
   const [exportFormat, setExportFormat] = useState('png');
   const [exportProfileIds, setExportProfileIds] = useState([]);
   const [exportBusy, setExportBusy] = useState(false);
+  const [comparisonOpen, setComparisonOpen] = useState(false);
+  const [comparisonAId, setComparisonAId] = useState(null);
+  const [comparisonBId, setComparisonBId] = useState(null);
   const fileInputRef = useRef(null);
   const svgRef = useRef(null);
   const dragging = useRef(null);
@@ -98,6 +101,21 @@ function App() {
   }, []);
   const activeProfile = profiles.find(p => p.id === activeProfileId) ?? profiles[0];
   const activeColor = activeProfile?.color ?? palette[0];
+  // Comparison is read-only and does not change profile values or edit history.
+  const comparisonA = profiles.find(p => p.id === comparisonAId) ?? profiles[0];
+  const comparisonB = profiles.find(p => p.id === comparisonBId && p.id !== comparisonA?.id)
+    ?? profiles.find(p => p.id !== comparisonA?.id);
+  const comparisonRows = comparisonA && comparisonB ? axes.flatMap(axis =>
+    ['low', 'high'].map(side => {
+      const field = side === 'low' ? 'lowValue' : 'highValue';
+      const a = clamp(comparisonA.values?.[axis.id]?.[field] ?? 50);
+      const b = clamp(comparisonB.values?.[axis.id]?.[field] ?? 50);
+      return { key: `${axis.id}-${side}`, axis: axis.name,
+        pole: side === 'low' ? axis.low : axis.high, side, a, b, difference: b - a };
+    })) : [];
+  const meanAbsoluteDifference = comparisonRows.length
+    ? comparisonRows.reduce((total, row) => total + Math.abs(row.difference), 0) / comparisonRows.length
+    : 0;
   const updateProfile = (id, patch) => {
     recordEdit(`profile-${id}-${Object.keys(patch).join('-')}`, true);
     setProfiles(current => current.map(profile => profile.id === id ? { ...profile, ...patch } : profile));
@@ -554,6 +572,7 @@ function App() {
             title="Undo (Ctrl+Z / Cmd+Z)" style={{ ...historyButton, opacity: historyRef.current.past.length ? 1 : 0.35 }}>↶ Undo</button>
           <button type="button" onClick={redo} disabled={!historyRef.current.future.length}
             title="Redo (Ctrl+Shift+Z / Cmd+Shift+Z / Ctrl+Y)" style={{ ...historyButton, opacity: historyRef.current.future.length ? 1 : 0.35 }}>↷ Redo</button>
+          <button type="button" onClick={() => setComparisonOpen(open => !open)} style={actionButton}>⇄ Compare profiles</button>
           <button onClick={saveDiagram} style={actionButton}>↓ Save diagram</button>
           <button onClick={openExport} style={actionButton}>↓ Export diagram (PNG / SVG / PDF)</button>
           <button onClick={() => fileInputRef.current?.click()} style={actionButton}>↑ Open diagram</button>
@@ -586,6 +605,50 @@ function App() {
             </div>
           </div>
         </div>}
+        {comparisonOpen && <section style={{ ...panelStyle, marginBottom: 20 }} aria-label="Quantitative profile comparison">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <h2 style={{ margin: 0, fontSize: 19 }}>Quantitative comparison</h2>
+            <button type="button" style={smallButton} onClick={() => setComparisonOpen(false)}>Close</button>
+          </div>
+          <p style={{ fontSize: 13, color: '#64737b' }}>Compare two profiles across every traditional and expanded pole. Difference = Profile B − Profile A (percentage points). This view does not change your diagram.</p>
+          {profiles.length < 2 ? <p style={{ fontSize: 13 }}>Add a second profile to enable comparison.</p> : <>
+            <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 16 }}>
+              <label style={{ flex: '1 1 200px', fontSize: 13, fontWeight: 600 }}>Profile A
+                <select aria-label="Comparison profile A" style={{ ...fieldStyle, marginTop: 6 }} value={comparisonA.id}
+                  onChange={event => {
+                    const id = Number(event.target.value);
+                    setComparisonAId(id);
+                    if (id === comparisonB.id) setComparisonBId(profiles.find(p => p.id !== id)?.id ?? null);
+                  }}>
+                  {profiles.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              </label>
+              <label style={{ flex: '1 1 200px', fontSize: 13, fontWeight: 600 }}>Profile B
+                <select aria-label="Comparison profile B" style={{ ...fieldStyle, marginTop: 6 }} value={comparisonB.id}
+                  onChange={event => setComparisonBId(Number(event.target.value))}>
+                  {profiles.filter(p => p.id !== comparisonA.id).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              </label>
+            </div>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, textAlign: 'left' }}>
+                <thead><tr style={{ background: '#f3f5f5' }}>
+                  <th style={comparisonCell}>Axis / pole</th>
+                  <th style={{ ...comparisonCell, textAlign: 'right' }}>A</th>
+                  <th style={{ ...comparisonCell, textAlign: 'right' }}>B</th>
+                  <th style={{ ...comparisonCell, textAlign: 'right' }}>B − A</th>
+                </tr></thead>
+                <tbody>{comparisonRows.map(row => <tr key={row.key}>
+                  <td style={comparisonCell}><strong>{row.axis}</strong><div style={{ fontSize: 12, color: '#64737b', marginTop: 3 }}>{row.pole} ({row.side === 'low' ? 'traditional' : 'expanded'})</div></td>
+                  <td style={{ ...comparisonCell, textAlign: 'right', color: comparisonA.color, fontWeight: 600 }}>{row.a}</td>
+                  <td style={{ ...comparisonCell, textAlign: 'right', color: comparisonB.color, fontWeight: 600 }}>{row.b}</td>
+                  <td style={{ ...comparisonCell, textAlign: 'right', fontWeight: 600, color: row.difference === 0 ? '#64737b' : '#354f60' }}>{row.difference > 0 ? '+' : ''}{row.difference}</td>
+                </tr>)}</tbody>
+              </table>
+            </div>
+            <p style={{ marginBottom: 0, fontSize: 13, color: '#52616a' }}><strong>Mean absolute difference:</strong> {meanAbsoluteDifference.toFixed(1)} points across {comparisonRows.length} poles. A positive difference means B is higher; a negative difference means A is higher.</p>
+          </>}
+        </section>}
         {message && <p role="status" style={{ color: '#526b58', fontSize: 13 }}>{message}</p>}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 520px), 1fr))', gap: 24, alignItems: 'start' }}>
           <section style={panelStyle}>
@@ -732,6 +795,7 @@ function App() {
 }
 
 const panelStyle = { background: '#fff', borderRadius: 16, padding: 20, boxShadow: '0 3px 16px #0000000a' };
+const comparisonCell = { padding: '10px 12px', borderBottom: '1px solid #e6ebec', verticalAlign: 'top' };
 const historyButton = { padding: '7px 10px', border: '1px solid #e1e5e6', background: 'transparent', borderRadius: 6, cursor: 'pointer', fontWeight: 400, fontSize: 12, color: '#78868d' };
 const actionButton = { padding: '11px 17px', border: '1px solid #aebdc3', background: '#fff', borderRadius: 8, cursor: 'pointer', fontWeight: 600, color: '#35434a' };
 const labelStyle = { display: 'block', fontSize: 12, fontWeight: 600, color: '#65747b', marginTop: 13, marginBottom: 6 };

@@ -644,23 +644,20 @@ function App() {
 
   return (
     <main style={{ minHeight: '100vh', background: '#f4f3ef', color: '#252b30', fontFamily: 'Arial, sans-serif', padding: '30px 20px' }}>
+      <style>{`
+        .diagram-scroll { width: 100%; }
+        @media (max-width: 700px) {
+          .diagram-scroll:not(.diagram-present) { overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; }
+          .diagram-scroll:not(.diagram-present) > svg { width: 760px; max-width: none; }
+          .diagram-scroll.diagram-present > svg { width: 100%; }
+        }
+      `}</style>
       <div style={{ maxWidth: presentationMode ? 1250 : 1400, margin: 'auto' }}>
         {!presentationMode && <header style={{ marginBottom: 25 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 18 }}>
-            <div>
-              <div style={{ fontSize: 12, letterSpacing: 3, color: '#75828a' }}>PERFORMANCE RESEARCH TOOL</div>
-              <h1 style={{ fontSize: 30, margin: '9px 0' }}>Diagram Builder</h1>
-              <p style={{ color: '#6d777d', margin: 0 }}>Create, configure and explore performative diagrams.</p>
-            </div>
-            <button type="button" onClick={() => { setComparisonOpen(false); setPresentationMode(true); }}
-              title="Show diagram in presentation mode" aria-label="Presentation mode"
-              style={{ ...actionButton, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, background: '#eaf1f5', borderColor: '#8faab9', color: '#34586b', boxShadow: '0 1px 3px rgba(52, 88, 107, 0.10)', flexShrink: 0 }}>
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
-                <rect x="3" y="3" width="18" height="13" rx="2" />
-                <path d="M8 21h8M12 16v5M9 8l3 3 3-3" />
-              </svg>
-              Presentation mode
-            </button>
+          <div>
+            <div style={{ fontSize: 12, letterSpacing: 3, color: '#75828a' }}>PERFORMANCE RESEARCH TOOL</div>
+            <h1 style={{ fontSize: 30, margin: '9px 0' }}>Diagram Builder</h1>
+            <p style={{ color: '#6d777d', margin: 0 }}>Create, configure and explore performative diagrams.</p>
           </div>
           <details style={{ marginTop: 13, maxWidth: 850, fontSize: 13, color: '#52616a' }}>
             <summary style={{ cursor: 'pointer', display: 'inline-block', padding: '5px 0', color: '#526b7a', fontSize: 12, textDecoration: 'underline', textUnderlineOffset: 3 }}>
@@ -686,6 +683,16 @@ function App() {
           <button onClick={openExport} style={actionButton}>↓ Export diagram (PNG / SVG / PDF / CSV)</button>
           <button onClick={() => fileInputRef.current?.click()} style={actionButton}>↑ Open diagram</button>
           <input ref={fileInputRef} type="file" accept=".json,application/json" onChange={openDiagram} style={{ display: 'none' }} />
+          <button type="button" onClick={() => { setComparisonOpen(false); setPresentationMode(true); }}
+            title="Show diagram in presentation mode" aria-label="Presentation mode"
+            style={{ ...actionButton, marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, background: '#eaf1f5', borderColor: '#8faab9', color: '#34586b', boxShadow: '0 1px 3px rgba(52, 88, 107, 0.10)' }}>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+              <rect x="3" y="3" width="18" height="13" rx="2" />
+              <path d="M8 21h8M12 16v5M9 8l3 3-3-3" />
+            </svg>
+            Presentation mode
+          </button>
+
           </>}
         </div>
         {exportOpen && <div role="dialog" aria-modal="true" aria-label="Export diagram" style={{ position: 'fixed', inset: 0, background: '#0008', zIndex: 100, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: 18 }}>
@@ -785,9 +792,10 @@ function App() {
             <label style={labelStyle}>Subject of analysis (centre of diagram)</label>
             <input value={centerLabel} onChange={e => { recordEdit('center-label', true); setCenterLabel(e.target.value); }} aria-label="Subject of analysis" style={fieldStyle} />
             </>}
+            <div className={presentationMode ? 'diagram-scroll diagram-present' : 'diagram-scroll'} aria-label="Diagram canvas">
             <svg ref={svgRef} viewBox="0 0 1000 1000" width="100%"
               role="img" aria-label="Diagram with six complete axes and twelve independently draggable poles"
-              style={{ touchAction: presentationMode ? 'auto' : 'none', pointerEvents: presentationMode ? 'none' : 'auto', display: 'block', marginTop: presentationMode ? 0 : 10, maxHeight: presentationMode ? 'min(78vh, 1050px)' : undefined }}
+              style={{ touchAction: presentationMode ? 'auto' : 'pan-x pan-y', pointerEvents: presentationMode ? 'none' : 'auto', display: 'block', marginTop: presentationMode ? 0 : 10, maxHeight: presentationMode ? 'min(78vh, 1050px)' : undefined }}
               onPointerMove={handlePointerMove} onPointerUp={stopDragging}
               onPointerCancel={stopDragging} onLostPointerCapture={stopDragging}>
               {[25, 50, 75, 100].map(level => (
@@ -838,16 +846,20 @@ function App() {
               ))}
               {activeProfile?.visible && rays.map(ray => {
                 const [x, y] = position(ray.index, ray.side, valueFor(activeProfile, ray));
-                return <circle data-drag-handle="true" key={`point-${ray.axis.id}-${ray.side}`}
-                  cx={x} cy={y} r="9" fill={activeColor} stroke="white" strokeWidth="3"
-                  style={{ cursor: activeProfile.locked ? 'default' : 'grab', touchAction: 'none' }}
-                  onPointerDown={event => startDragging(event, ray.axis.id, ray.side)}
-                  aria-label={`Move ${activeProfile.name}: ${ray.axis.name}: ${ray.side === 'low' ? ray.axis.low : ray.axis.high}`} />;
+                return <g key={`point-${ray.axis.id}-${ray.side}`}>
+                  <circle cx={x} cy={y} r="9" fill={activeColor} stroke="white" strokeWidth="3" pointerEvents="none" />
+                  <circle data-drag-handle="true" cx={x} cy={y} r="23"
+                    fill="transparent" stroke="none"
+                    style={{ cursor: activeProfile.locked ? 'default' : 'grab', touchAction: 'none' }}
+                    onPointerDown={event => startDragging(event, ray.axis.id, ray.side)}
+                    aria-label={`Move ${activeProfile.name}: ${ray.axis.name}: ${ray.side === 'low' ? ray.axis.low : ray.axis.high}`} />
+                </g>;
               })}
               <circle data-diagram-centre="true" cx={cx} cy={cy} r="5" fill="#34444d" pointerEvents="none" />
               <text x={cx} y={cy + 27} textAnchor="middle" fontSize="15" fill="#52616a" pointerEvents="none">{centerLabel}</text>
               {rays.map(renderCard)}
             </svg>
+            </div>
             {!presentationMode && <><div style={{ textAlign: 'center', color: '#64737b', fontSize: 13, marginTop: 4 }}>
               Editing: {activeProfile?.name}{!activeProfile?.visible ? ' (hidden)' : ''}
             </div>

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 const initialAxes = [
   { id: 2, name: 'Agency', low: 'SCORE REPRODUCTION', high: 'CO-CREATIVITY & SHARED AGENCY', lowValue: 35, highValue: 65 },
@@ -31,13 +31,80 @@ function App() {
   const fileInputRef = useRef(null);
   const svgRef = useRef(null);
   const dragging = useRef(null);
+  // Project history: a snapshot is saved before each edit. Repeated edits to the
+  // same field within 700 ms count as one action; a point drag is always one action.
+  const historyRef = useRef({ past: [], future: [], lastKey: null, lastTime: 0 });
+  const [, setHistoryRevision] = useState(0);
+  const projectRef = useRef(null);
+  projectRef.current = { axes, title, profiles, activeProfileId, centerLabel, showArrows };
+  const refreshHistory = () => setHistoryRevision(n => n + 1);
+  const snapshot = () => structuredClone(projectRef.current);
+  const recordEdit = (key, group = false) => {
+    const history = historyRef.current;
+    const now = Date.now();
+    const grouped = group && history.lastKey === key && now - history.lastTime < 700 && history.future.length === 0;
+    if (!grouped) {
+      history.past.push(snapshot());
+      if (history.past.length > 100) history.past.shift();
+      history.future = [];
+    }
+    history.lastKey = group ? key : null;
+    history.lastTime = now;
+    refreshHistory();
+  };
+  const restoreSnapshot = (state) => {
+    dragging.current = null;
+    projectRef.current = state;
+    setAxes(state.axes);
+    setTitle(state.title);
+    setProfiles(state.profiles);
+    setActiveProfileId(state.activeProfileId);
+    setCenterLabel(state.centerLabel);
+    setShowArrows(state.showArrows);
+    setMessage('');
+  };
+  const undo = () => {
+    const history = historyRef.current;
+    if (!history.past.length) return;
+    const previous = history.past.pop();
+    history.future.push(snapshot());
+    history.lastKey = null;
+    restoreSnapshot(previous);
+    refreshHistory();
+  };
+  const redo = () => {
+    const history = historyRef.current;
+    if (!history.future.length) return;
+    const next = history.future.pop();
+    history.past.push(snapshot());
+    history.lastKey = null;
+    restoreSnapshot(next);
+    refreshHistory();
+  };
+  const historyActions = useRef({ undo, redo });
+  historyActions.current = { undo, redo };
+  useEffect(() => {
+    const onKeyDown = event => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (key === 'z' || key === 'y') {
+        event.preventDefault();
+        if (key === 'y' || event.shiftKey) historyActions.current.redo();
+        else historyActions.current.undo();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
   const activeProfile = profiles.find(p => p.id === activeProfileId) ?? profiles[0];
   const activeColor = activeProfile?.color ?? palette[0];
   const updateProfile = (id, patch) => {
+    recordEdit(`profile-${id}-${Object.keys(patch).join('-')}`, true);
     setProfiles(current => current.map(profile => profile.id === id ? { ...profile, ...patch } : profile));
     setMessage('');
   };
   const updateValue = (profileId, axisId, side, value) => {
+    if (!dragging.current) recordEdit(`value-${profileId}-${axisId}-${side}`, true);
     setProfiles(current => current.map(profile => profile.id !== profileId ? profile : {
       ...profile,
       values: { ...profile.values, [axisId]: {
@@ -48,6 +115,7 @@ function App() {
     setMessage('');
   };
   const addProfile = () => {
+    recordEdit('add-profile');
     const id = Math.max(0, ...profiles.map(p => p.id)) + 1;
     setProfiles(current => [...current, {
       id, name: `Profile ${current.length + 1}`, color: palette[(current.length) % palette.length],
@@ -59,6 +127,7 @@ function App() {
   const duplicateProfile = (id) => {
     const source = profiles.find(p => p.id === id);
     if (!source) return;
+    recordEdit('duplicate-profile');
     const newId = Math.max(0, ...profiles.map(p => p.id)) + 1;
     setProfiles(current => [...current, {
       ...source, id: newId, name: `${source.name} (copy)`, visible: true,
@@ -70,6 +139,7 @@ function App() {
   };
   const removeProfile = (id) => {
     if (profiles.length <= 1) return;
+    recordEdit('remove-profile');
     const remaining = profiles.filter(p => p.id !== id);
     setProfiles(remaining);
     if (activeProfileId === id) setActiveProfileId(remaining[0].id);
@@ -124,6 +194,7 @@ function App() {
   };
 
   const updateAxis = (id, field, value) => {
+    recordEdit(`axis-${id}-${field}`, true);
     setAxes(current => current.map(axis => axis.id === id ? { ...axis, [field]: value } : axis));
     setMessage('');
   };
@@ -131,6 +202,7 @@ function App() {
   const startDragging = (event, id, side) => {
     event.preventDefault();
     if (!activeProfile?.visible) return;
+    recordEdit('drag-point');
     dragging.current = { id, side, profileId: activeProfile.id };
     try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* optional */ }
   };
@@ -156,6 +228,7 @@ function App() {
   const stopDragging = () => { dragging.current = null; };
 
   const addAxis = () => {
+    recordEdit('add-axis');
     const id = Math.max(0, ...axes.map(axis => axis.id)) + 1;
     setAxes(current => [...current, {
       id, name: `New axis ${current.length + 1}`, low: 'TRADITIONAL POLE',
@@ -169,6 +242,7 @@ function App() {
 
   const removeAxis = (id) => {
     if (axes.length <= 3) return;
+    recordEdit('remove-axis');
     setAxes(current => current.filter(axis => axis.id !== id));
     setProfiles(current => current.map(profile => {
       const values = { ...profile.values };
@@ -414,6 +488,8 @@ function App() {
       setTitle(typeof diagram.title === 'string' ? diagram.title : 'Post-Musical Performer');
       setCenterLabel(typeof diagram.centerLabel === 'string' ? diagram.centerLabel : 'Subject of analysis');
       setShowArrows(diagram.showArrows === true);
+      historyRef.current = { past: [], future: [], lastKey: null, lastTime: 0 };
+      refreshHistory();
       setMessage('Diagram opened successfully.');
     } catch {
       setMessage('Could not open this file. Please select a valid diagram JSON file.');
@@ -474,6 +550,10 @@ function App() {
           <p style={{ color: '#6d777d', margin: 0 }}>Create, configure and explore performative diagrams.</p>
         </header>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 20 }}>
+          <button type="button" onClick={undo} disabled={!historyRef.current.past.length}
+            title="Undo (Ctrl+Z / Cmd+Z)" style={{ ...actionButton, opacity: historyRef.current.past.length ? 1 : 0.4 }}>↶ Undo</button>
+          <button type="button" onClick={redo} disabled={!historyRef.current.future.length}
+            title="Redo (Ctrl+Shift+Z / Cmd+Shift+Z / Ctrl+Y)" style={{ ...actionButton, opacity: historyRef.current.future.length ? 1 : 0.4 }}>↷ Redo</button>
           <button onClick={saveDiagram} style={actionButton}>↓ Save diagram</button>
           <button onClick={openExport} style={actionButton}>↓ Export diagram (PNG / SVG / PDF)</button>
           <button onClick={() => fileInputRef.current?.click()} style={actionButton}>↑ Open diagram</button>
@@ -510,9 +590,9 @@ function App() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 520px), 1fr))', gap: 24, alignItems: 'start' }}>
           <section style={panelStyle}>
             <label style={labelStyle}>Diagram title</label>
-            <input value={title} onChange={e => setTitle(e.target.value)} aria-label="Diagram title" style={{ ...fieldStyle, fontSize: 19, fontWeight: 600 }} />
+            <input value={title} onChange={e => { recordEdit('diagram-title', true); setTitle(e.target.value); }} aria-label="Diagram title" style={{ ...fieldStyle, fontSize: 19, fontWeight: 600 }} />
             <label style={labelStyle}>Subject of analysis (centre of diagram)</label>
-            <input value={centerLabel} onChange={e => setCenterLabel(e.target.value)} aria-label="Subject of analysis" style={fieldStyle} />
+            <input value={centerLabel} onChange={e => { recordEdit('center-label', true); setCenterLabel(e.target.value); }} aria-label="Subject of analysis" style={fieldStyle} />
             <svg ref={svgRef} viewBox="0 0 1000 1000" width="100%"
               role="img" aria-label="Diagram with six complete axes and twelve independently draggable poles"
               style={{ touchAction: 'none', display: 'block', marginTop: 10 }}
@@ -588,7 +668,7 @@ function App() {
               <div key={profile.id} style={{ border: profile.id === activeProfileId ? '2px solid #8da7b4' : '1px solid #e1e6e7', borderRadius: 9, padding: 10, marginBottom: 10 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <input type="radio" name="active-profile" checked={profile.id === activeProfileId}
-                    onChange={() => { setActiveProfileId(profile.id); dragging.current = null; }}
+                    onChange={() => { recordEdit('select-profile'); setActiveProfileId(profile.id); dragging.current = null; }}
                     aria-label={`Edit ${profile.name}`} />
                   <input type="checkbox" checked={profile.visible}
                     onChange={event => updateProfile(profile.id, { visible: event.target.checked })}
@@ -609,7 +689,7 @@ function App() {
             <button type="button" onClick={addProfile} style={{ ...actionButton, width: '100%', marginBottom: 18 }}>+ Add profile</button>
             <h2 style={{ fontSize: 19 }}>Diagram settings</h2>
             <label style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 13, margin: '16px 0', color: '#52616a' }}>
-              <input type="checkbox" checked={showArrows} onChange={e => setShowArrows(e.target.checked)} />
+              <input type="checkbox" checked={showArrows} onChange={e => { recordEdit('show-arrows'); setShowArrows(e.target.checked); }} />
               Show arrows at axis ends
             </label>
             <h3 style={{ fontSize: 15 }}>Axes ({axes.length})</h3>

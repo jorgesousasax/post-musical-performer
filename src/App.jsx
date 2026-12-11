@@ -405,7 +405,7 @@ function App() {
       ctx = canvas.getContext('2d');
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, width, height);
       ctx.fillStyle = '#253740'; ctx.font = 'bold 34px Arial, sans-serif';
-      ctx.fillText('Profile notes & justifications', margin, 120);
+      ctx.fillText('Profile notes', margin, 120);
       ctx.strokeStyle = '#d6dfe3'; ctx.beginPath();
       ctx.moveTo(margin, 147); ctx.lineTo(width - margin, 147); ctx.stroke();
       y = 202; pages.push(canvas);
@@ -820,13 +820,13 @@ function App() {
                 </div>
                 <details style={{ marginTop: 9 }}>
                   <summary style={{ cursor: 'pointer', color: '#66757b', fontSize: 12, fontWeight: 500, padding: '3px 0', userSelect: 'none' }}>
-                    Notes &amp; Justification{profile.notes?.trim() ? ' · added' : ' · optional'}
+                    Notes{profile.notes?.trim() ? ' · added' : ' · optional'}
                   </summary>
                   <textarea id={`profile-notes-${profile.id}`} rows={3}
-                    aria-label={`Notes and justification for ${profile.name}`}
+                    aria-label={`Notes for ${profile.name}`}
                     value={profile.notes ?? ''}
                     onChange={event => updateProfile(profile.id, { notes: event.target.value })}
-                    placeholder="Describe this perspective or explain your choices…"
+                    placeholder="Describe your perspective, artistic context, or reasons for choosing these values…"
                     style={{ ...fieldStyle, marginTop: 7, fontSize: 12, lineHeight: 1.45, resize: 'vertical' }} />
                 </details>
                 <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>

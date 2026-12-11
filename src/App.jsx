@@ -14,7 +14,7 @@ const makeValues = (axes) => Object.fromEntries(axes.map(axis => [axis.id, {
   lowValue: clamp(axis.lowValue ?? 50), highValue: clamp(axis.highValue ?? 50),
 }]));
 const palette = ['#5689A6', '#C77956', '#77936C', '#9974B4', '#B28C43', '#528D86'];
-const initialProfiles = [{ id: 1, name: 'My perspective', color: palette[0], visible: true, values: makeValues(initialAxes) }];
+const initialProfiles = [{ id: 1, name: 'My perspective', color: palette[0], visible: true, notes: '', values: makeValues(initialAxes) }];
 
 function App() {
   const [axes, setAxes] = useState(initialAxes);
@@ -138,7 +138,7 @@ function App() {
     const id = Math.max(0, ...profiles.map(p => p.id)) + 1;
     setProfiles(current => [...current, {
       id, name: `Profile ${current.length + 1}`, color: palette[(current.length) % palette.length],
-      visible: true, values: makeValues(axes),
+      visible: true, notes: '', values: makeValues(axes),
     }]);
     setActiveProfileId(id);
     setMessage('');
@@ -483,6 +483,7 @@ function App() {
           name: typeof profile.name === 'string' ? profile.name : `Profile ${index + 1}`,
           color: /^#[0-9a-f]{6}$/i.test(profile.color) ? profile.color : palette[index % palette.length],
           visible: profile.visible !== false,
+          notes: typeof profile.notes === 'string' ? profile.notes : '',
           values: Object.fromEntries(importedAxes.map(axis => {
             const saved = profile.values?.[axis.id] ?? profile.values?.[String(axis.id)] ?? {};
             return [axis.id, {
@@ -498,6 +499,7 @@ function App() {
           name: typeof diagram.profileName === 'string' ? diagram.profileName : 'My perspective',
           color: /^#[0-9a-f]{6}$/i.test(diagram.color) ? diagram.color : palette[0],
           visible: true,
+          notes: typeof diagram.notes === 'string' ? diagram.notes : '',
           values: makeValues(importedAxes),
         }];
       }
@@ -754,6 +756,12 @@ function App() {
                   <input value={profile.name} onChange={event => updateProfile(profile.id, { name: event.target.value })}
                     aria-label={`Name for profile ${profile.id}`} style={{ ...fieldStyle, flex: '1 1 150px', width: 'auto' }} />
                 </div>
+                <label htmlFor={`profile-notes-${profile.id}`} style={{ ...labelStyle, marginTop: 12 }}>Notes &amp; Justification</label>
+                <textarea id={`profile-notes-${profile.id}`} rows={4}
+                  value={profile.notes ?? ''}
+                  onChange={event => updateProfile(profile.id, { notes: event.target.value })}
+                  placeholder="Describe this perspective, your artistic context, or why you chose these values…"
+                  style={{ ...fieldStyle, fontSize: 13, lineHeight: 1.5, resize: 'vertical' }} />
                 <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
                   <button type="button" onClick={() => duplicateProfile(profile.id)} style={smallButton}>Duplicate</button>
                   <button type="button" onClick={() => removeProfile(profile.id)} disabled={profiles.length <= 1}

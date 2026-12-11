@@ -661,7 +661,15 @@ function App() {
           <button onClick={openExport} style={actionButton}>↓ Export diagram (PNG / SVG / PDF / CSV)</button>
           <button onClick={() => fileInputRef.current?.click()} style={actionButton}>↑ Open diagram</button>
           <input ref={fileInputRef} type="file" accept=".json,application/json" onChange={openDiagram} style={{ display: 'none' }} />
-          <button type="button" onClick={() => { setComparisonOpen(false); setPresentationMode(true); }} style={{ ...smallButton, color: '#66757b' }}>Presentation mode</button>
+          <button type="button" onClick={() => { setComparisonOpen(false); setPresentationMode(true); }}
+            title="Show diagram in presentation mode" aria-label="Presentation mode"
+            style={{ ...actionButton, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, background: '#eaf1f5', borderColor: '#8faab9', color: '#34586b', boxShadow: '0 1px 3px rgba(52, 88, 107, 0.10)' }}>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+              <rect x="3" y="3" width="18" height="13" rx="2" />
+              <path d="M8 21h8M12 16v5M9 8l3 3 3-3" />
+            </svg>
+            Presentation mode
+          </button>
           </>}
         </div>
         {exportOpen && <div role="dialog" aria-modal="true" aria-label="Export diagram" style={{ position: 'fixed', inset: 0, background: '#0008', zIndex: 100, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: 18 }}>

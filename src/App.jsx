@@ -478,23 +478,41 @@ function App() {
     return new Blob(pieces, { type: 'application/pdf' });
   };
 
+  // CSV is an optional data export: one row per pole and selected profile.
+  const exportCsvString = (selectedIds) => {
+    const quote = value => `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const rows = [['Profile', 'Axis', 'Pole', 'Value']];
+    profiles.filter(profile => selectedIds.includes(profile.id)).forEach(profile => {
+      axes.forEach(axis => {
+        const values = profile.values?.[axis.id] || {};
+        rows.push([profile.name, axis.name, axis.low, clamp(values.lowValue ?? axis.lowValue ?? 50)]);
+        rows.push([profile.name, axis.name, axis.high, clamp(values.highValue ?? axis.highValue ?? 50)]);
+      });
+    });
+    return '\uFEFF' + rows.map(row => row.map(quote).join(',')).join('\r\n');
+  };
+
   const exportDiagram = async () => {
     if (!exportProfileIds.length || exportBusy) return;
     setExportBusy(true);
     try {
-      const svg = exportSvgString(exportProfileIds);
-      if (exportFormat === 'svg') {
-        downloadBlob(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), 'svg');
+      if (exportFormat === 'csv') {
+        downloadBlob(new Blob([exportCsvString(exportProfileIds)], { type: 'text/csv;charset=utf-8' }), 'csv');
       } else {
-        const canvas = await svgToCanvas(svg);
-        if (exportFormat === 'png') {
-          const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-          if (!blob) throw new Error('Could not create PNG');
-          downloadBlob(blob, 'png');
+        const svg = exportSvgString(exportProfileIds);
+        if (exportFormat === 'svg') {
+          downloadBlob(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), 'svg');
         } else {
-          const selected = profiles.filter(profile => exportProfileIds.includes(profile.id));
-          const pages = exportIncludeNotes ? [canvas, ...notesToCanvases(selected)] : [canvas];
-          downloadBlob(canvasesToPdf(pages), 'pdf');
+          const canvas = await svgToCanvas(svg);
+          if (exportFormat === 'png') {
+            const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+            if (!blob) throw new Error('Could not create PNG');
+            downloadBlob(blob, 'png');
+          } else {
+            const selected = profiles.filter(profile => exportProfileIds.includes(profile.id));
+            const pages = exportIncludeNotes ? [canvas, ...notesToCanvases(selected)] : [canvas];
+            downloadBlob(canvasesToPdf(pages), 'pdf');
+          }
         }
       }
       setExportOpen(false);
@@ -650,7 +668,9 @@ function App() {
               <option value="png">PNG — high-resolution image</option>
               <option value="svg">SVG — editable vector image</option>
               <option value="pdf">PDF — print-ready document</option>
+              <option value="csv">CSV — profile values (data)</option>
             </select>
+            {exportFormat === 'csv' && <p style={{ fontSize: 12, color: '#64737b', margin: '9px 0' }}>Export the 0–100 values for each pole and selected profile as a spreadsheet-friendly table. Notes are not included; use JSON to preserve editable data or PDF to share notes.</p>}
             <h3 style={{ fontSize: 15, marginBottom: 8 }}>Profiles to include</h3>
             <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
               <button type="button" style={smallButton} onClick={() => setExportProfileIds(profiles.filter(p => p.visible).map(p => p.id))}>All visible</button>

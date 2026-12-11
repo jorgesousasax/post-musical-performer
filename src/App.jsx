@@ -649,6 +649,18 @@ function App() {
           <div style={{ fontSize: 12, letterSpacing: 3, color: '#75828a' }}>PERFORMANCE RESEARCH TOOL</div>
           <h1 style={{ fontSize: 30, margin: '9px 0' }}>Diagram Builder</h1>
           <p style={{ color: '#6d777d', margin: 0 }}>Create, configure and explore performative diagrams.</p>
+          <details style={{ marginTop: 13, maxWidth: 850, fontSize: 13, color: '#52616a' }}>
+            <summary style={{ cursor: 'pointer', display: 'inline-block', padding: '5px 0', color: '#526b7a', fontSize: 12, textDecoration: 'underline', textUnderlineOffset: 3 }}>
+              About / How to use
+            </summary>
+            <div style={{ marginTop: 9, padding: '14px 17px', border: '1px solid #e1e6e7', borderRadius: 9, background: '#fafaf8', lineHeight: 1.65 }}>
+              <p style={{ margin: '0 0 9px' }}><strong>About.</strong> The Post-Musical Performer Diagram Builder is a tool for exploring and discussing different perspectives on performance practice. It supports artistic reflection rather than prescribing a single interpretation.</p>
+              <p style={{ margin: '0 0 9px' }}><strong>Build your diagram.</strong> Drag the points on the diagram or use the sliders to set the two poles of each axis independently. You can rename axes and poles to suit your research or practice.</p>
+              <p style={{ margin: '0 0 9px' }}><strong>Work with profiles.</strong> Create multiple profiles to represent different perspectives, show or hide them, and compare their values. Add optional Notes to explain the context behind a profile.</p>
+              <p style={{ margin: '0 0 9px' }}><strong>Save and share.</strong> Save a JSON file to preserve editable data, or export PNG, SVG, PDF or CSV. PDF can optionally include profile notes.</p>
+              <p style={{ margin: 0, color: '#667780' }}><strong>Methodological note.</strong> Values from 0 to 100 express positions assigned by the user on each pole. They are not objective measures of artistic quality or conceptual distance. Interpret each value in its specific context.</p>
+            </div>
+          </details>
         </header>}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: presentationMode ? 12 : 20, justifyContent: presentationMode ? 'flex-end' : 'flex-start' }}>
           {presentationMode ? <button type="button" onClick={() => setPresentationMode(false)} style={smallButton}>← Back to editing</button> : <>

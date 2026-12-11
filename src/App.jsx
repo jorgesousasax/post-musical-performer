@@ -756,12 +756,17 @@ function App() {
                   <input value={profile.name} onChange={event => updateProfile(profile.id, { name: event.target.value })}
                     aria-label={`Name for profile ${profile.id}`} style={{ ...fieldStyle, flex: '1 1 150px', width: 'auto' }} />
                 </div>
-                <label htmlFor={`profile-notes-${profile.id}`} style={{ ...labelStyle, marginTop: 12 }}>Notes &amp; Justification</label>
-                <textarea id={`profile-notes-${profile.id}`} rows={4}
-                  value={profile.notes ?? ''}
-                  onChange={event => updateProfile(profile.id, { notes: event.target.value })}
-                  placeholder="Describe this perspective, your artistic context, or why you chose these values…"
-                  style={{ ...fieldStyle, fontSize: 13, lineHeight: 1.5, resize: 'vertical' }} />
+                <details style={{ marginTop: 9 }}>
+                  <summary style={{ cursor: 'pointer', color: '#66757b', fontSize: 12, fontWeight: 500, padding: '3px 0', userSelect: 'none' }}>
+                    Notes &amp; Justification{profile.notes?.trim() ? ' · added' : ' · optional'}
+                  </summary>
+                  <textarea id={`profile-notes-${profile.id}`} rows={3}
+                    aria-label={`Notes and justification for ${profile.name}`}
+                    value={profile.notes ?? ''}
+                    onChange={event => updateProfile(profile.id, { notes: event.target.value })}
+                    placeholder="Describe this perspective or explain your choices…"
+                    style={{ ...fieldStyle, marginTop: 7, fontSize: 12, lineHeight: 1.45, resize: 'vertical' }} />
+                </details>
                 <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
                   <button type="button" onClick={() => duplicateProfile(profile.id)} style={smallButton}>Duplicate</button>
                   <button type="button" onClick={() => removeProfile(profile.id)} disabled={profiles.length <= 1}

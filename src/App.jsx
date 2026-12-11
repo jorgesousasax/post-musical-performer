@@ -14,7 +14,7 @@ const makeValues = (axes) => Object.fromEntries(axes.map(axis => [axis.id, {
   lowValue: clamp(axis.lowValue ?? 50), highValue: clamp(axis.highValue ?? 50),
 }]));
 const palette = ['#5689A6', '#C77956', '#77936C', '#9974B4', '#B28C43', '#528D86'];
-const initialProfiles = [{ id: 1, name: 'My perspective', color: palette[0], visible: true, notes: '', values: makeValues(initialAxes) }];
+const initialProfiles = [{ id: 1, name: 'My perspective', color: palette[0], visible: true, locked: false, notes: '', values: makeValues(initialAxes) }];
 
 function App() {
   const [axes, setAxes] = useState(initialAxes);
@@ -124,6 +124,7 @@ function App() {
     setMessage('');
   };
   const updateValue = (profileId, axisId, side, value) => {
+    if (profiles.find(p => p.id === profileId)?.locked) return;
     if (!dragging.current) recordEdit(`value-${profileId}-${axisId}-${side}`, true);
     setProfiles(current => current.map(profile => profile.id !== profileId ? profile : {
       ...profile,
@@ -139,7 +140,7 @@ function App() {
     const id = Math.max(0, ...profiles.map(p => p.id)) + 1;
     setProfiles(current => [...current, {
       id, name: `Profile ${current.length + 1}`, color: palette[(current.length) % palette.length],
-      visible: true, notes: '', values: makeValues(axes),
+      visible: true, locked: false, notes: '', values: makeValues(axes),
     }]);
     setActiveProfileId(id);
     setMessage('');
@@ -221,7 +222,7 @@ function App() {
 
   const startDragging = (event, id, side) => {
     event.preventDefault();
-    if (!activeProfile?.visible) return;
+    if (!activeProfile?.visible || activeProfile.locked) return;
     recordEdit('drag-point');
     dragging.current = { id, side, profileId: activeProfile.id };
     try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* optional */ }
@@ -541,6 +542,7 @@ function App() {
           name: typeof profile.name === 'string' ? profile.name : `Profile ${index + 1}`,
           color: /^#[0-9a-f]{6}$/i.test(profile.color) ? profile.color : palette[index % palette.length],
           visible: profile.visible !== false,
+          locked: profile.locked === true,
           notes: typeof profile.notes === 'string' ? profile.notes : '',
           values: Object.fromEntries(importedAxes.map(axis => {
             const saved = profile.values?.[axis.id] ?? profile.values?.[String(axis.id)] ?? {};
@@ -557,6 +559,7 @@ function App() {
           name: typeof diagram.profileName === 'string' ? diagram.profileName : 'My perspective',
           color: /^#[0-9a-f]{6}$/i.test(diagram.color) ? diagram.color : palette[0],
           visible: true,
+          locked: false,
           notes: typeof diagram.notes === 'string' ? diagram.notes : '',
           values: makeValues(importedAxes),
         }];
@@ -787,7 +790,7 @@ function App() {
                 const [x, y] = position(ray.index, ray.side, valueFor(activeProfile, ray));
                 return <circle data-drag-handle="true" key={`point-${ray.axis.id}-${ray.side}`}
                   cx={x} cy={y} r="9" fill={activeColor} stroke="white" strokeWidth="3"
-                  style={{ cursor: 'grab', touchAction: 'none' }}
+                  style={{ cursor: activeProfile.locked ? 'default' : 'grab', touchAction: 'none' }}
                   onPointerDown={event => startDragging(event, ray.axis.id, ray.side)}
                   aria-label={`Move ${activeProfile.name}: ${ray.axis.name}: ${ray.side === 'low' ? ray.axis.low : ray.axis.high}`} />;
               })}
@@ -798,7 +801,7 @@ function App() {
             <div style={{ textAlign: 'center', color: '#64737b', fontSize: 13, marginTop: 4 }}>
               Editing: {activeProfile?.name}{!activeProfile?.visible ? ' (hidden)' : ''}
             </div>
-            <p style={{ textAlign: 'center', color: '#899398', fontSize: 12 }}>Select a visible profile to drag its 12 points independently. Hidden profiles keep their values.</p>
+            <p style={{ textAlign: 'center', color: '#899398', fontSize: 12 }}>Select an unlocked visible profile to drag its 12 points independently. Hidden and locked profiles keep their values.</p>
           </section>
           <section style={panelStyle}>
             <h2 style={{ fontSize: 19, marginTop: 0 }}>Profiles / Layers</h2>
@@ -818,7 +821,13 @@ function App() {
                   <input value={profile.name} onChange={event => updateProfile(profile.id, { name: event.target.value })}
                     aria-label={`Name for profile ${profile.id}`} style={{ ...fieldStyle, flex: '1 1 150px', width: 'auto' }} />
                 </div>
-                <details style={{ marginTop: 9 }}>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginTop: 8, marginRight: 15, fontSize: 12, color: '#66757b', cursor: 'pointer' }} title="Prevent accidental changes to this profile's values">
+                  <input type="checkbox" checked={profile.locked === true}
+                    onChange={event => { if (event.target.checked) dragging.current = null; updateProfile(profile.id, { locked: event.target.checked }); }}
+                    aria-label={`Lock values for ${profile.name}`} style={{ width: 13, height: 13, margin: 0 }} />
+                  Lock{profile.locked ? ' · on' : ' · optional'}
+                </label>
+                <details style={{ marginTop: 5 }}>
                   <summary style={{ cursor: 'pointer', color: '#66757b', fontSize: 12, fontWeight: 500, padding: '3px 0', userSelect: 'none' }}>
                     Notes{profile.notes?.trim() ? ' · added' : ' · optional'}
                   </summary>
@@ -857,6 +866,7 @@ function App() {
                   <textarea rows={2} value={axis.low} onChange={e => updateAxis(axis.id, 'low', e.target.value)} style={{ ...fieldStyle, resize: 'vertical' }} />
                   <div style={valueStyle}><span>Intensity</span><strong>{activeProfile?.values?.[axis.id]?.lowValue ?? 50}/100</strong></div>
                   <input type="range" min="0" max="100" value={activeProfile?.values?.[axis.id]?.lowValue ?? 50}
+                    disabled={activeProfile?.locked === true}
                     onChange={e => updateValue(activeProfile.id, axis.id, 'low', Number(e.target.value))}
                     aria-label={`${axis.name} traditional pole intensity`} style={{ width: '100%', accentColor: activeColor }} />
                 </div>
@@ -865,6 +875,7 @@ function App() {
                   <textarea rows={2} value={axis.high} onChange={e => updateAxis(axis.id, 'high', e.target.value)} style={{ ...fieldStyle, resize: 'vertical' }} />
                   <div style={valueStyle}><span>Intensity</span><strong>{activeProfile?.values?.[axis.id]?.highValue ?? 50}/100</strong></div>
                   <input type="range" min="0" max="100" value={activeProfile?.values?.[axis.id]?.highValue ?? 50}
+                    disabled={activeProfile?.locked === true}
                     onChange={e => updateValue(activeProfile.id, axis.id, 'high', Number(e.target.value))}
                     aria-label={`${axis.name} expanded pole intensity`} style={{ width: '100%', accentColor: activeColor }} />
                 </div>

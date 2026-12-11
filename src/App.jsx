@@ -24,6 +24,7 @@ function App() {
   const [centerLabel, setCenterLabel] = useState('Subject of analysis');
   const [showArrows, setShowArrows] = useState(false);
   const [message, setMessage] = useState('');
+  const [presentationMode, setPresentationMode] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [exportFormat, setExportFormat] = useState('png');
   const [exportIncludeNotes, setExportIncludeNotes] = useState(false);
@@ -643,22 +644,25 @@ function App() {
 
   return (
     <main style={{ minHeight: '100vh', background: '#f4f3ef', color: '#252b30', fontFamily: 'Arial, sans-serif', padding: '30px 20px' }}>
-      <div style={{ maxWidth: 1400, margin: 'auto' }}>
-        <header style={{ marginBottom: 25 }}>
+      <div style={{ maxWidth: presentationMode ? 1250 : 1400, margin: 'auto' }}>
+        {!presentationMode && <header style={{ marginBottom: 25 }}>
           <div style={{ fontSize: 12, letterSpacing: 3, color: '#75828a' }}>PERFORMANCE RESEARCH TOOL</div>
           <h1 style={{ fontSize: 30, margin: '9px 0' }}>Diagram Builder</h1>
           <p style={{ color: '#6d777d', margin: 0 }}>Create, configure and explore performative diagrams.</p>
-        </header>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 20 }}>
+        </header>}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: presentationMode ? 12 : 20, justifyContent: presentationMode ? 'flex-end' : 'flex-start' }}>
+          {presentationMode ? <button type="button" onClick={() => setPresentationMode(false)} style={smallButton}>← Back to editing</button> : <>
           <button type="button" onClick={undo} disabled={!historyRef.current.past.length}
             title="Undo (Ctrl+Z / Cmd+Z)" style={{ ...historyButton, opacity: historyRef.current.past.length ? 1 : 0.35 }}>↶ Undo</button>
           <button type="button" onClick={redo} disabled={!historyRef.current.future.length}
             title="Redo (Ctrl+Shift+Z / Cmd+Shift+Z / Ctrl+Y)" style={{ ...historyButton, opacity: historyRef.current.future.length ? 1 : 0.35 }}>↷ Redo</button>
           <button type="button" onClick={() => setComparisonOpen(open => !open)} style={actionButton}>⇄ Compare profiles</button>
           <button onClick={saveDiagram} style={actionButton}>↓ Save diagram</button>
-          <button onClick={openExport} style={actionButton}>↓ Export diagram (PNG / SVG / PDF)</button>
+          <button onClick={openExport} style={actionButton}>↓ Export diagram (PNG / SVG / PDF / CSV)</button>
           <button onClick={() => fileInputRef.current?.click()} style={actionButton}>↑ Open diagram</button>
           <input ref={fileInputRef} type="file" accept=".json,application/json" onChange={openDiagram} style={{ display: 'none' }} />
+          <button type="button" onClick={() => { setComparisonOpen(false); setPresentationMode(true); }} style={{ ...smallButton, color: '#66757b' }}>Presentation mode</button>
+          </>}
         </div>
         {exportOpen && <div role="dialog" aria-modal="true" aria-label="Export diagram" style={{ position: 'fixed', inset: 0, background: '#0008', zIndex: 100, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: 18 }}>
           <div style={{ ...panelStyle, width: '100%', maxWidth: 450, maxHeight: '85vh', overflowY: 'auto' }}>
@@ -693,7 +697,7 @@ function App() {
             </div>
           </div>
         </div>}
-        {comparisonOpen && <section style={{ ...panelStyle, marginBottom: 20 }} aria-label="Quantitative profile comparison">
+        {!presentationMode && comparisonOpen && <section style={{ ...panelStyle, marginBottom: 20 }} aria-label="Quantitative profile comparison">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
             <h2 style={{ margin: 0, fontSize: 19 }}>Quantitative comparison</h2>
             <button type="button" style={smallButton} onClick={() => setComparisonOpen(false)}>Close</button>
@@ -749,15 +753,17 @@ function App() {
           </>}
         </section>}
         {message && <p role="status" style={{ color: '#526b58', fontSize: 13 }}>{message}</p>}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 520px), 1fr))', gap: 24, alignItems: 'start' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: presentationMode ? 'minmax(0, 1fr)' : 'repeat(auto-fit, minmax(min(100%, 520px), 1fr))', gap: 24, alignItems: 'start' }}>
           <section style={panelStyle}>
+            {presentationMode ? <div style={{ textAlign: 'center', marginBottom: 10 }}><h1 style={{ margin: '4px 0', fontSize: 26 }}>{title}</h1><div style={{ fontSize: 14, color: '#64737b' }}>{centerLabel}</div></div> : <>
             <label style={labelStyle}>Diagram title</label>
             <input value={title} onChange={e => { recordEdit('diagram-title', true); setTitle(e.target.value); }} aria-label="Diagram title" style={{ ...fieldStyle, fontSize: 19, fontWeight: 600 }} />
             <label style={labelStyle}>Subject of analysis (centre of diagram)</label>
             <input value={centerLabel} onChange={e => { recordEdit('center-label', true); setCenterLabel(e.target.value); }} aria-label="Subject of analysis" style={fieldStyle} />
+            </>}
             <svg ref={svgRef} viewBox="0 0 1000 1000" width="100%"
               role="img" aria-label="Diagram with six complete axes and twelve independently draggable poles"
-              style={{ touchAction: 'none', display: 'block', marginTop: 10 }}
+              style={{ touchAction: presentationMode ? 'auto' : 'none', pointerEvents: presentationMode ? 'none' : 'auto', display: 'block', marginTop: presentationMode ? 0 : 10, maxHeight: presentationMode ? 'min(78vh, 1050px)' : undefined }}
               onPointerMove={handlePointerMove} onPointerUp={stopDragging}
               onPointerCancel={stopDragging} onLostPointerCapture={stopDragging}>
               {[25, 50, 75, 100].map(level => (
@@ -818,12 +824,12 @@ function App() {
               <text x={cx} y={cy + 27} textAnchor="middle" fontSize="15" fill="#52616a" pointerEvents="none">{centerLabel}</text>
               {rays.map(renderCard)}
             </svg>
-            <div style={{ textAlign: 'center', color: '#64737b', fontSize: 13, marginTop: 4 }}>
+            {!presentationMode && <><div style={{ textAlign: 'center', color: '#64737b', fontSize: 13, marginTop: 4 }}>
               Editing: {activeProfile?.name}{!activeProfile?.visible ? ' (hidden)' : ''}
             </div>
-            <p style={{ textAlign: 'center', color: '#899398', fontSize: 12 }}>Select an unlocked visible profile to drag its 12 points independently. Hidden and locked profiles keep their values.</p>
+            <p style={{ textAlign: 'center', color: '#899398', fontSize: 12 }}>Select an unlocked visible profile to drag its 12 points independently. Hidden and locked profiles keep their values.</p></>}
           </section>
-          <section style={panelStyle}>
+          {!presentationMode && <section style={panelStyle}>
             <h2 style={{ fontSize: 19, marginTop: 0 }}>Profiles / Layers</h2>
             <p style={{ fontSize: 12, color: '#64737b' }}>Select a profile to edit its points and sliders. Untick to hide it without deleting its data.</p>
             {profiles.map(profile => (
@@ -906,11 +912,11 @@ function App() {
               </div>
             </div>)}
             <button onClick={addAxis} style={{ ...actionButton, width: '100%', marginTop: 10 }}>+ Add axis</button>
-          </section>
+          </section>}
         </div>
-        <footer style={{ textAlign: 'center', color: '#899398', fontSize: 12, marginTop: 30 }}>
+        {!presentationMode && <footer style={{ textAlign: 'center', color: '#899398', fontSize: 12, marginTop: 30 }}>
           Post-Musical Performer · Diagram Builder · Early prototype
-        </footer>
+        </footer>}
       </div>
     </main>
   );

@@ -655,9 +655,10 @@ function App() {
       <div style={{ maxWidth: presentationMode ? 1250 : 1400, margin: 'auto' }}>
         {!presentationMode && <header style={{ marginBottom: 25 }}>
           <div>
-            <div style={{ fontSize: 12, letterSpacing: 3, color: '#75828a' }}>PERFORMANCE RESEARCH TOOL</div>
-            <h1 style={{ fontSize: 30, margin: '9px 0' }}>Diagram Builder</h1>
-            <p style={{ color: '#6d777d', margin: 0 }}>Create, configure and explore performative diagrams.</p>
+            <div style={{ fontSize: 11, letterSpacing: 2.5, color: '#75828a', fontWeight: 600 }}>POST-MUSICAL PERFORMER</div>
+            <h1 style={{ fontSize: 30, margin: '9px 0 4px' }}>Diagram Builder</h1>
+            <div style={{ fontSize: 11, letterSpacing: 2, color: '#75828a', fontWeight: 600 }}>PERFORMANCE RESEARCH TOOL</div>
+            <p style={{ color: '#6d777d', margin: '13px 0 0' }}>Create, configure and explore performative diagrams.</p>
           </div>
           <details style={{ marginTop: 13, maxWidth: 850, fontSize: 13, color: '#52616a' }}>
             <summary style={{ cursor: 'pointer', display: 'inline-block', padding: '5px 0', color: '#526b7a', fontSize: 12, textDecoration: 'underline', textUnderlineOffset: 3 }}>

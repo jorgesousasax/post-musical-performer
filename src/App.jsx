@@ -31,6 +31,7 @@ function App() {
   const [comparisonOpen, setComparisonOpen] = useState(false);
   const [comparisonAId, setComparisonAId] = useState(null);
   const [comparisonBId, setComparisonBId] = useState(null);
+  const [showComparisonIndicator, setShowComparisonIndicator] = useState(false);
   const fileInputRef = useRef(null);
   const svgRef = useRef(null);
   const dragging = useRef(null);
@@ -610,7 +611,7 @@ function App() {
             <h2 style={{ margin: 0, fontSize: 19 }}>Quantitative comparison</h2>
             <button type="button" style={smallButton} onClick={() => setComparisonOpen(false)}>Close</button>
           </div>
-          <p style={{ fontSize: 13, color: '#64737b' }}>Compare two profiles across every traditional and expanded pole. Difference = Profile B − Profile A (percentage points). This view does not change your diagram.</p>
+          <p style={{ fontSize: 13, color: '#64737b' }}>Compare two profiles across all poles. Difference = Profile B − Profile A (points on the 0–100 scale). This view does not change your diagram.</p>
           {profiles.length < 2 ? <p style={{ fontSize: 13 }}>Add a second profile to enable comparison.</p> : <>
             <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 16 }}>
               <label style={{ flex: '1 1 200px', fontSize: 13, fontWeight: 600 }}>Profile A
@@ -639,14 +640,25 @@ function App() {
                   <th style={{ ...comparisonCell, textAlign: 'right' }}>B − A</th>
                 </tr></thead>
                 <tbody>{comparisonRows.map(row => <tr key={row.key}>
-                  <td style={comparisonCell}><strong>{row.axis}</strong><div style={{ fontSize: 12, color: '#64737b', marginTop: 3 }}>{row.pole} ({row.side === 'low' ? 'traditional' : 'expanded'})</div></td>
+                  <td style={comparisonCell}><strong>{row.axis}</strong><div style={{ fontSize: 12, color: '#64737b', marginTop: 3 }}>{row.pole}</div></td>
                   <td style={{ ...comparisonCell, textAlign: 'right', color: comparisonA.color, fontWeight: 600 }}>{row.a}</td>
                   <td style={{ ...comparisonCell, textAlign: 'right', color: comparisonB.color, fontWeight: 600 }}>{row.b}</td>
                   <td style={{ ...comparisonCell, textAlign: 'right', fontWeight: 600, color: row.difference === 0 ? '#64737b' : '#354f60' }}>{row.difference > 0 ? '+' : ''}{row.difference}</td>
                 </tr>)}</tbody>
               </table>
             </div>
-            <p style={{ marginBottom: 0, fontSize: 13, color: '#52616a' }}><strong>Mean absolute difference:</strong> {meanAbsoluteDifference.toFixed(1)} points across {comparisonRows.length} poles. A positive difference means B is higher; a negative difference means A is higher.</p>
+            <div style={{ marginTop: 16, paddingTop: 12, borderTop: '1px solid #e6ebec' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#64737b', cursor: 'pointer' }}>
+                <input type="checkbox" checked={showComparisonIndicator} onChange={event => setShowComparisonIndicator(event.target.checked)} />
+                Show descriptive indicator (mean absolute difference)
+              </label>
+              {showComparisonIndicator && <div style={{ marginTop: 10, fontSize: 12, color: '#52616a', lineHeight: 1.6 }}>
+                <strong>Mean absolute difference:</strong> {meanAbsoluteDifference.toFixed(1)} points across {comparisonRows.length} poles.
+                <div style={{ color: '#718087', marginTop: 4 }}>
+                  This is the average of the absolute numerical differences between the selected profiles, on the 0–100 scale. It is a descriptive indicator, not an objective measure of artistic or conceptual distance. Each pole remains independently interpretable.
+                </div>
+              </div>}
+            </div>
           </>}
         </section>}
         {message && <p role="status" style={{ color: '#526b58', fontSize: 13 }}>{message}</p>}

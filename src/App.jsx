@@ -26,6 +26,7 @@ function App() {
   const [message, setMessage] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
   const [exportFormat, setExportFormat] = useState('png');
+  const [exportIncludeNotes, setExportIncludeNotes] = useState(false);
   const [exportProfileIds, setExportProfileIds] = useState([]);
   const [exportBusy, setExportBusy] = useState(false);
   const [comparisonOpen, setComparisonOpen] = useState(false);
@@ -274,6 +275,7 @@ function App() {
   const openExport = () => {
     setExportProfileIds(profiles.filter(profile => profile.visible).map(profile => profile.id));
     setExportFormat('png');
+    setExportIncludeNotes(false);
     setExportOpen(true);
     setMessage('');
   };
@@ -391,33 +393,87 @@ function App() {
     image.src = url;
   });
 
-  // Minimal standards-compliant single-page PDF containing a high-resolution JPEG.
-  // No external libraries or network connection are required.
-  const canvasToPdf = (canvas) => {
-    const base64 = canvas.toDataURL('image/jpeg', 0.94).split(',')[1];
-    const binary = atob(base64);
-    const jpeg = Uint8Array.from(binary, char => char.charCodeAt(0));
+  // Build PDF pages from canvases. Rendering text onto canvas preserves accents,
+  // Unicode characters and line wrapping without loading external PDF libraries.
+  const notesToCanvases = (selectedProfiles) => {
+    const width = 1240, height = 1754, margin = 105, lineHeight = 32;
+    const pages = [];
+    let canvas, ctx, y;
+    const newPage = () => {
+      canvas = document.createElement('canvas');
+      canvas.width = width; canvas.height = height;
+      ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = '#253740'; ctx.font = 'bold 34px Arial, sans-serif';
+      ctx.fillText('Profile notes & justifications', margin, 120);
+      ctx.strokeStyle = '#d6dfe3'; ctx.beginPath();
+      ctx.moveTo(margin, 147); ctx.lineTo(width - margin, 147); ctx.stroke();
+      y = 202; pages.push(canvas);
+    };
+    const ensureRoom = (needed) => { if (y + needed > height - 110) newPage(); };
+    const writeWrapped = (text, font, color, step) => {
+      ctx.font = font; ctx.fillStyle = color;
+      const maxWidth = width - margin * 2;
+      const paragraphs = String(text).replace(/\r\n?/g, '\n').split('\n');
+      paragraphs.forEach(paragraph => {
+        if (!paragraph.trim()) { ensureRoom(step); y += step; return; }
+        let line = '';
+        paragraph.split(/\s+/).forEach(word => {
+          const candidate = line ? `${line} ${word}` : word;
+          if (ctx.measureText(candidate).width > maxWidth && line) {
+            ensureRoom(step); ctx.font = font; ctx.fillStyle = color;
+            ctx.fillText(line, margin, y); y += step; line = word;
+          } else line = candidate;
+          // Split exceptionally long unbroken words without losing characters.
+          while (ctx.measureText(line).width > maxWidth && line.length > 1) {
+            let cut = line.length - 1;
+            while (cut > 1 && ctx.measureText(line.slice(0, cut)).width > maxWidth) cut--;
+            ensureRoom(step); ctx.font = font; ctx.fillStyle = color;
+            ctx.fillText(line.slice(0, cut), margin, y); y += step;
+            line = line.slice(cut);
+          }
+        });
+        if (line) { ensureRoom(step); ctx.font = font; ctx.fillStyle = color; ctx.fillText(line, margin, y); y += step; }
+      });
+    };
+    newPage();
+    selectedProfiles.forEach((profile, index) => {
+      ensureRoom(130);
+      if (index) y += 28;
+      writeWrapped(profile.name || 'Unnamed profile', 'bold 29px Arial, sans-serif', '#253740', 40);
+      y += 10;
+      writeWrapped(profile.notes?.trim() || '(No notes added)', '24px Arial, sans-serif', '#43525a', lineHeight);
+      y += 35;
+    });
+    return pages;
+  };
+
+  const canvasesToPdf = (canvases) => {
     const encoder = new TextEncoder();
-    const pieces = [];
+    const pieces = [], offsets = [0];
     let offset = 0;
-    const offsets = [0];
     const push = bytes => { pieces.push(bytes); offset += bytes.length; };
     const txt = value => push(encoder.encode(value));
-    const obj = (id, body) => { offsets[id] = offset; txt(`${id} 0 obj\n${body}\nendobj\n`); };
+    const object = (id, body) => { offsets[id] = offset; txt(`${id} 0 obj\n${body}\nendobj\n`); };
+    const kids = canvases.map((_, i) => `${3 + i * 3} 0 R`).join(' ');
     txt('%PDF-1.4\n');
-    obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
-    obj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
-    obj(3, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 595] /Resources << /XObject << /Im1 4 0 R >> >> /Contents 5 0 R >>');
-    offsets[4] = offset;
-    txt(`4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${canvas.width} /Height ${canvas.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`);
-    push(jpeg);
-    txt('\nendstream\nendobj\n');
-    const content = 'q\n595 0 0 595 0 0 cm\n/Im1 Do\nQ\n';
-    obj(5, `<< /Length ${encoder.encode(content).length} >>\nstream\n${content}endstream`);
-    const xref = offset;
-    txt('xref\n0 6\n0000000000 65535 f \n');
-    for (let id = 1; id <= 5; id++) txt(`${String(offsets[id]).padStart(10, '0')} 00000 n \n`);
-    txt(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+    object(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    object(2, `<< /Type /Pages /Kids [${kids}] /Count ${canvases.length} >>`);
+    canvases.forEach((canvas, i) => {
+      const pageId = 3 + i * 3, imageId = pageId + 1, contentId = pageId + 2;
+      const jpeg = Uint8Array.from(atob(canvas.toDataURL('image/jpeg', 0.94).split(',')[1]), c => c.charCodeAt(0));
+      const pageWidth = 595, pageHeight = Math.round(pageWidth * canvas.height / canvas.width);
+      object(pageId, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Resources << /XObject << /Im1 ${imageId} 0 R >> >> /Contents ${contentId} 0 R >>`);
+      offsets[imageId] = offset;
+      txt(`${imageId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${canvas.width} /Height ${canvas.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`);
+      push(jpeg); txt('\nendstream\nendobj\n');
+      const content = `q\n${pageWidth} 0 0 ${pageHeight} 0 0 cm\n/Im1 Do\nQ\n`;
+      object(contentId, `<< /Length ${encoder.encode(content).length} >>\nstream\n${content}endstream`);
+    });
+    const xref = offset, count = 2 + canvases.length * 3;
+    txt(`xref\n0 ${count + 1}\n0000000000 65535 f \n`);
+    for (let id = 1; id <= count; id++) txt(`${String(offsets[id]).padStart(10, '0')} 00000 n \n`);
+    txt(`trailer\n<< /Size ${count + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
     return new Blob(pieces, { type: 'application/pdf' });
   };
 
@@ -435,7 +491,9 @@ function App() {
           if (!blob) throw new Error('Could not create PNG');
           downloadBlob(blob, 'png');
         } else {
-          downloadBlob(canvasToPdf(canvas), 'pdf');
+          const selected = profiles.filter(profile => exportProfileIds.includes(profile.id));
+          const pages = exportIncludeNotes ? [canvas, ...notesToCanvases(selected)] : [canvas];
+          downloadBlob(canvasesToPdf(pages), 'pdf');
         }
       }
       setExportOpen(false);
@@ -601,6 +659,10 @@ function App() {
               <span style={{ display: 'inline-block', width: 14, height: 14, borderRadius: 3, background: profile.color }} />
               {profile.name}{!profile.visible ? ' (hidden in editor)' : ''}
             </label>)}
+            {exportFormat === 'pdf' && <label style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '9px 0', fontSize: 14 }}>
+              <input type="checkbox" checked={exportIncludeNotes} onChange={event => setExportIncludeNotes(event.target.checked)} />
+              Include profile notes (optional)
+            </label>}
             <p style={{ fontSize: 12, color: '#64737b' }}>Only selected profiles appear in the exported file. Your saved data and visibility settings will not change.</p>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 18 }}>
               <button type="button" disabled={exportBusy} style={actionButton} onClick={() => setExportOpen(false)}>Cancel</button>

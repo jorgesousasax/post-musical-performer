@@ -551,9 +551,9 @@ function App() {
         </header>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 20 }}>
           <button type="button" onClick={undo} disabled={!historyRef.current.past.length}
-            title="Undo (Ctrl+Z / Cmd+Z)" style={{ ...actionButton, opacity: historyRef.current.past.length ? 1 : 0.4 }}>↶ Undo</button>
+            title="Undo (Ctrl+Z / Cmd+Z)" style={{ ...historyButton, opacity: historyRef.current.past.length ? 1 : 0.35 }}>↶ Undo</button>
           <button type="button" onClick={redo} disabled={!historyRef.current.future.length}
-            title="Redo (Ctrl+Shift+Z / Cmd+Shift+Z / Ctrl+Y)" style={{ ...actionButton, opacity: historyRef.current.future.length ? 1 : 0.4 }}>↷ Redo</button>
+            title="Redo (Ctrl+Shift+Z / Cmd+Shift+Z / Ctrl+Y)" style={{ ...historyButton, opacity: historyRef.current.future.length ? 1 : 0.35 }}>↷ Redo</button>
           <button onClick={saveDiagram} style={actionButton}>↓ Save diagram</button>
           <button onClick={openExport} style={actionButton}>↓ Export diagram (PNG / SVG / PDF)</button>
           <button onClick={() => fileInputRef.current?.click()} style={actionButton}>↑ Open diagram</button>
@@ -732,6 +732,7 @@ function App() {
 }
 
 const panelStyle = { background: '#fff', borderRadius: 16, padding: 20, boxShadow: '0 3px 16px #0000000a' };
+const historyButton = { padding: '7px 10px', border: '1px solid #e1e5e6', background: 'transparent', borderRadius: 6, cursor: 'pointer', fontWeight: 400, fontSize: 12, color: '#78868d' };
 const actionButton = { padding: '11px 17px', border: '1px solid #aebdc3', background: '#fff', borderRadius: 8, cursor: 'pointer', fontWeight: 600, color: '#35434a' };
 const labelStyle = { display: 'block', fontSize: 12, fontWeight: 600, color: '#65747b', marginTop: 13, marginBottom: 6 };
 const fieldStyle = { width: '100%', boxSizing: 'border-box', padding: 9, border: '1px solid #dce2e4', borderRadius: 6, fontSize: 12, color: '#35434a', fontFamily: 'Arial, sans-serif' };
